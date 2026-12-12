@@ -1,0 +1,39 @@
+const CACHE = 'tsg-v2';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest',
+  'icons/icon-192x192.png', 'icons/emblem.png', 'icons/wordmark.png', 'icons/apple-touch-icon.png'];
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  // Shell: network first so updates arrive at once; cache when offline
+  e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
+    .catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
+});
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const isIos = /iPhone|iPad|iPod/.test(self.navigator.userAgent);
+    // iOS revokes push access when a push shows nothing, so only other platforms skip it while the app is in front
+    if (!isIos && wins.some((w) => w.visibilityState === 'visible' && w.focused)) return;
+    if (self.navigator.setAppBadge && d.badge) self.navigator.setAppBadge(d.badge).catch(() => {});
+    await self.registration.showNotification(d.title || 'TsunamiGram', {
+      body: d.body || 'Yangi xabar', icon: 'icons/icon-192x192.png', badge: 'icons/favicon-64.png',
+      tag: d.chat || 'tsg', renotify: true, data: { chat: d.chat },
+    });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL('./?chat=' + encodeURIComponent(e.notification.data?.chat || ''), self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { if ('focus' in w) { w.postMessage({ openChat: e.notification.data?.chat }); return w.focus(); } }
+    return self.clients.openWindow(url);
+  })());
+});

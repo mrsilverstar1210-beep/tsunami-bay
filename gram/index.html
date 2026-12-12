@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="uz" data-p="green" data-m="dark">
+<head>
+<meta charset="utf-8">
+<title>TsunamiGram</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08130f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TsunamiGram">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/favicon-64.png">
+<link rel="stylesheet" href="style.css">
+<script>
+try{const t=JSON.parse(localStorage.getItem('tsg-theme')||'{}');document.documentElement.dataset.p=t.p||'green';document.documentElement.dataset.m=t.m||'dark';if(t.fs)document.documentElement.style.setProperty('--fs',t.fs+'px')}catch(e){}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M3.4 11.2 19.6 4.3c.9-.4 1.8.5 1.4 1.4l-6.9 16.2c-.4.9-1.7.8-1.9-.2l-1.6-6.3-6.3-1.6c-1-.2-1.1-1.5-.2-1.9z" fill="currentColor"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8.1-8.1a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 3c5 0 9 3.6 9 8s-4 8-9 8c-1 0-2-.1-2.9-.4L4 20l1.3-3.8C3.9 14.8 3 13 3 11c0-4.4 4-8 9-8z" fill="currentColor"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 5-.1-3 2-1.6-2-3.4-2.4.9a8 8 0 0 0-2.6-1.5L14.9 2h-4l-.4 2.4a8 8 0 0 0-2.6 1.5l-2.4-.9-2 3.4 2 1.6a8 8 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9c.8.7 1.6 1.1 2.6 1.5l.4 2.4h4l.4-2.4c1-.4 1.8-.8 2.6-1.5l2.4.9 2-3.4z" fill="currentColor"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5" fill="currentColor"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="currentColor"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h10M9 6v13M14 11h7M17.5 11v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 2.5a6 6 0 0 0-6 6v4.2L4.3 15.6c-.4.7.1 1.4.9 1.4h13.6c.8 0 1.3-.7.9-1.4L18 12.7V8.5a6 6 0 0 0-6-6zM9.5 19a2.5 2.5 0 0 0 5 0z" fill="currentColor"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.3 2.4-2.6 3.7M6.5 6.6C4.4 8 2.9 10.1 2 12c1 2.5 5 7 10 7 1.8 0 3.4-.6 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/></symbol>
+</svg>
+
+<!-- Kirish -->
+<section id="auth" class="scr auth hide">
+  <img class="appicon" src="icons/icon-192x192.png" alt="">
+  <img class="w" src="icons/wordmark.png" alt="TSUNAMI">
+  <div class="gram">G R A M</div>
+  <div class="sub">O'z messenjeringiz. Faqat link orqali.</div>
+  <div class="seg"><button id="segIn" class="on">Kirish</button><button id="segUp">Ro'yxatdan o'tish</button></div>
+  <form class="form" id="authForm" autocomplete="off">
+    <label id="lName" class="hide" for="fName">Ismingiz</label>
+    <input class="inp hide" id="fName" maxlength="40" placeholder="Masalan: Izzatbek">
+    <label for="fUser">Foydalanuvchi nomi</label>
+    <input class="inp" id="fUser" maxlength="24" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="masalan: izzatbek">
+    <label for="fPin">PIN-kod (4–6 raqam)</label>
+    <input class="inp" id="fPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••">
+    <div class="err" id="authErr"></div>
+    <button class="btn" id="authBtn" type="submit">Kirish</button>
+  </form>
+  <div class="tip">📲 iPhone: Safari'da <b>Ulashish → Uy ekraniga qo'shish</b> — oddiy ilova kabi ochiladi.</div>
+</section>
+
+<!-- Chatlar -->
+<section id="home" class="scr hide">
+  <div class="top"><div class="brand"><img class="e" src="icons/emblem.png" alt=""><img class="w" src="icons/wordmark.png" alt="TSUNAMI"><b>GRAM</b></div></div>
+  <div id="tabChats" class="list">
+    <label class="srch"><svg width="18" height="18"><use href="#i-search"/></svg><input id="q" placeholder="Qidirish yoki @foydalanuvchi" autocapitalize="off" autocorrect="off"></label>
+    <div id="pushBanner" class="pushb hide"><div class="ic" style="background:#e8743b"><svg><use href="#i-bell"/></svg></div><div class="pt"><b>Bildirishnomalarni yoqing</b><small>Yangi xabar kelganda telefoningiz xabar beradi</small></div><button class="pbtn" id="pushOn">Yoqish</button><button class="ib" id="pushX"><svg><use href="#i-x"/></svg></button></div>
+    <div id="found"></div>
+    <div id="chats"></div>
+  </div>
+  <div id="tabSet" class="set hide"></div>
+  <nav class="tb"><button id="tbChats" class="on"><svg><use href="#i-chat"/></svg>Chatlar</button><button id="tbSet"><svg><use href="#i-gear"/></svg>Sozlamalar</button></nav>
+</section>
+
+<!-- Chat -->
+<section id="chat" class="scr hide">
+  <div class="top">
+    <button class="ib" id="back"><svg><use href="#i-back"/></svg></button>
+    <div class="av" id="cAv" style="width:40px;height:40px;font-size:16px"></div>
+    <div class="chead"><b id="cName"></b><small id="cStat"></small></div>
+  </div>
+  <div class="msgs" id="msgs"></div>
+  <div class="comp">
+    <button class="ib" id="attach"><svg><use href="#i-clip"/></svg></button>
+    <textarea id="txt" rows="1" placeholder="Xabar"></textarea>
+    <button class="ib" id="modeBtn" title="Ovoz / video"><svg><use href="#i-cam"/></svg></button>
+    <button class="send" id="sendBtn"><svg><use href="#i-mic"/></svg></button>
+  </div>
+  <input type="file" id="fileIn" class="hide" multiple>
+</section>
+
+<div id="rec" class="rec hide">
+  <video id="recVid" class="hide" playsinline muted autoplay></video>
+  <div class="mic hide" id="recMic"><svg><use href="#i-mic"/></svg></div>
+  <div class="tm"><span class="dot"></span><span id="recTm">0:00</span></div>
+  <div class="acts"><button class="cx" id="recCancel"><svg><use href="#i-x"/></svg></button><button class="ok" id="recSend"><svg><use href="#i-send"/></svg></button></div>
+</div>
+<div id="viewer" class="hide"><button class="ib" id="vClose"><svg><use href="#i-x"/></svg></button><div id="vBody"></div></div>
+<div id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

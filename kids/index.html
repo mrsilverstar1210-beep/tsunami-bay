@@ -84,6 +84,122 @@ input:focus,select:focus{border-color:#1b5fd9}
 .hint{font-size:13px;color:#89a;margin-top:8px;line-height:1.4;font-weight:700}
 .msg{font-size:14px;margin-top:8px;min-height:18px}
 .toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:#334;color:#fff;padding:12px 20px;border-radius:16px;z-index:99;display:none;font-size:15px;max-width:90%;text-align:center}
+/* o'yinlar */
+#gameScr{color:#334}
+.gTop{display:flex;align-items:center;gap:12px;padding:14px 16px;flex:none;z-index:3}
+.gTitle{font-weight:900;font-size:24px;color:#fff;text-shadow:0 2px 0 #0003}
+.gStars{margin-left:auto;background:#fff;border-radius:20px;padding:6px 14px;font-weight:900;font-size:19px;color:#f59e0b;box-shadow:0 3px 0 #0002}
+#gArea{position:relative;flex:1;overflow:hidden;touch-action:none}
+#gCv{position:absolute;inset:0;touch-action:none}
+.gHill{position:absolute;left:-10%;right:-10%;bottom:-110px;height:220px;border-radius:50%;background:#7cd66a}
+.gSide{position:absolute;left:14px;top:10px;display:flex;flex-direction:column;gap:10px;z-index:2}
+.gSb{width:58px;height:58px;border-radius:18px;background:#fff;border:0;font-size:26px;box-shadow:0 4px 0 #0002}
+.gCard{position:absolute;right:16px;top:12%;width:min(30%,220px);min-height:150px;background:#fff;border-radius:24px;box-shadow:0 6px 0 #0002;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;z-index:2}
+.gCardT{font-weight:900;font-size:22px;margin-top:4px;text-align:center}
+.gCountRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.gItem{font-size:42px;background:none;border:0;position:relative;transition:transform .15s}
+.gItem.on{transform:scale(1.15)}.gItem.on:after{content:attr(data-n);position:absolute;right:-6px;top:-6px;background:#34c38f;color:#fff;font-size:15px;font-weight:900;width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.gHint{position:absolute;left:0;right:0;top:8px;text-align:center;font-weight:900;font-size:19px;color:#fff;text-shadow:0 2px 0 #0003;z-index:2;padding:0 70px}
+.gHintBig{font-size:28px;top:14px}
+.gSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.gLine{fill:none;stroke-linecap:round}.gLineDrag{stroke:#fff;stroke-width:10;stroke-dasharray:2 18}.gLineOk{stroke:#34c38f;stroke-width:12}
+.gCol{position:absolute;top:50px;bottom:10px;display:flex;flex-direction:column;justify-content:space-around;z-index:2}
+.gColL{left:16%}.gColR{right:16%}
+.gBall{width:min(18vh,110px);height:min(18vh,110px);border-radius:50%;background:#fff;display:grid;place-items:center;font-size:min(10vh,56px);box-shadow:0 6px 0 #0002;transition:transform .15s,outline .15s;outline:0 solid #34c38f}
+.gBall.hold{transform:scale(1.1)}.gBall.done{outline:6px solid #34c38f}.gBall.glow{outline:6px dashed #ffcf3f}
+.gNum{font-size:min(9vh,52px);font-weight:900;color:#5b6cff}.gSmall{font-size:min(4vh,22px);line-height:1.1;text-align:center;padding:6px;word-break:break-all}
+.shake{animation:shk .4s}@keyframes shk{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.gCountBig{position:absolute;left:5%;right:5%;top:56px;bottom:130px;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:10px}
+.gCountBig .gItem{font-size:min(11vh,64px)}
+.gOpts{position:absolute;left:0;right:0;bottom:22px;display:flex;justify-content:center;gap:18px;z-index:2}
+.gOpt{min-width:96px;height:96px;border-radius:28px;background:#fff;border:0;font-weight:900;font-size:46px;color:#5b6cff;box-shadow:0 6px 0 #0002;padding:0 14px}
+.gOptL{min-width:130px;height:130px;font-size:64px}
+.gOpt.ok,.gColor.ok{outline:7px solid #34c38f}.gOpt.bad,.gColor.bad{opacity:.4}
+.gColorOpts{bottom:auto;top:30%}
+.gColor{width:150px;height:170px;border-radius:28px;background:#ffffffcc;border:0;box-shadow:0 6px 0 #0002;display:grid;place-items:center}
+.gColor .balloon{width:84px;height:104px;border-radius:50% 50% 46% 46%;background:var(--c);box-shadow:inset -10px -12px 0 #0002;border:2px solid #0001}
+.gColor .dot{width:96px;height:96px;border-radius:50%;background:var(--c);border:2px solid #0001}
+.gColor .sq{width:92px;height:92px;border-radius:14px;background:var(--c);border:2px solid #0001}
+.gHoles{position:absolute;left:0;right:0;top:56px;display:flex;justify-content:center;gap:26px}
+.gHole{width:130px;height:130px;border-radius:26px;background:#ffffff55;border:4px dashed #fff;display:grid;place-items:center}
+.gPieces{position:absolute;left:0;right:0;bottom:24px;display:flex;justify-content:center;gap:34px}
+.gPiece{width:120px;height:120px;display:grid;place-items:center;transition:filter .1s;z-index:3;touch-action:none}
+.gPiece.hold{filter:drop-shadow(0 10px 8px #0004);transition:none}.gPiece.in{transition:transform .25s}
+.shp{display:block;width:96px;height:96px;background:var(--c)}
+.shp.circle{border-radius:50%}.shp.square{border-radius:12px;width:88px;height:88px}
+.shp.tri{clip-path:polygon(50% 4%,96% 92%,4% 92%)}
+.shp.star{clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.shp.heart{clip-path:path('M48 88 C 10 60, 0 36, 14 20 C 26 6, 44 10, 48 26 C 52 10, 70 6, 82 20 C 96 36, 86 60, 48 88 Z')}
+.gWin{position:absolute;inset:0;z-index:10;background:#ffffff55;display:grid;place-items:center;overflow:hidden;animation:fin .3s}
+@keyframes fin{from{opacity:0}}
+.gWinIn{background:#fff;border-radius:30px;padding:22px 40px;text-align:center;box-shadow:0 10px 0 #0002;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.4)}}
+.gWinT{font-weight:900;font-size:36px;color:#34c38f}.gWinS{font-weight:900;font-size:20px;color:#556}
+.gConf{position:absolute;top:-20px;width:12px;height:18px;border-radius:3px;animation:cf 1.8s ease-in forwards}
+@keyframes cf{to{transform:translateY(110vh) rotate(540deg)}}
+.gMenu{position:absolute;inset:6px 16px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px;align-content:center;overflow-y:auto}
+.gMenuB{background:#fff;border:0;border-radius:26px;padding:18px 8px;box-shadow:0 6px 0 #0002;transition:transform .15s}.gMenuB:active{transform:scale(.95)}
+.gMenuI{font-size:58px}.gMenuT{font-weight:900;font-size:19px;margin-top:6px}
+.gAlpha{position:absolute;inset:6px 16px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:12px;align-content:start;overflow-y:auto;padding-top:6px}
+.gCell{height:86px;border-radius:22px;background:#ffffffaa;border:0;font-weight:900;font-size:32px;color:#5b6cff;box-shadow:0 5px 0 #0002;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gCell.has{background:#fff}.gCell small{font-size:11px}
+.homeGames{position:absolute;right:16px;bottom:84px;z-index:4;background:linear-gradient(135deg,#ff8a00,#ff4d8d);color:#fff;border:0;border-radius:24px;padding:14px 20px;font-weight:900;font-size:19px;box-shadow:0 6px 16px #ff4d8d55}
+</style><style>
+/* ===== yengil dizayn (1.3): bitta och fon, soyasiz, gradient va animatsiyasiz ===== */
+:root{--bg:#fbfaf6;--line:#efece4;--soft:#f1efe8;--blue:#2f6fd6;--orange:#f29a2e;--green:#6cc28a;--ink:#2f3a4a;--mute:#6b7686}
+*{transition:none!important;animation:none!important;box-shadow:none!important;text-shadow:none!important}
+body{background:var(--bg);color:var(--ink)}
+.top{border-bottom:2px solid var(--line);padding:12px 18px;gap:10px}
+#home .top{flex-wrap:nowrap}
+.logo{color:var(--blue)}.logo span{color:var(--orange)}
+.ib{background:var(--soft);border-radius:14px}
+.chips{padding:12px 16px 6px}
+.chip{background:var(--soft);color:#55606f;border-radius:20px}.chip.on{background:var(--blue);color:#fff}
+.grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+.card{border:2px solid var(--line);border-radius:18px}
+.card:active{background:var(--soft)}
+.th{background-color:var(--soft)}
+.timer{left:16px;right:auto;bottom:16px;width:min(420px,55%);background:#fff;border:2px solid var(--line);border-radius:18px;color:var(--mute)}
+.bar{background:var(--line)}.bar i{background:var(--green)}.bar i.low{background:var(--orange)}
+.homeGames{background:var(--orange);border-radius:18px;bottom:16px;right:16px;padding:16px 24px}
+#player{background:var(--bg)}
+.pwrap{border-radius:16px;overflow:hidden;margin:0 16px;width:auto}
+.pt{color:var(--ink)}
+.prog{background:var(--line)}.prog i{background:var(--orange)}
+.btn{background:var(--soft);color:var(--ink)}.btn.big{background:var(--orange)}
+.back{background:var(--soft);color:var(--ink)}
+.nx{border-left:2px solid var(--line)}.nx h3{color:var(--mute)}
+.row{background:none;color:var(--ink);border-bottom:2px solid var(--line);border-radius:0}
+.ov{background:var(--bg)}.ov h2{color:var(--blue)}
+.k{background:#fff;border:2px solid var(--line)}
+#admin{background:var(--bg)}
+.admWrap{flex:1;display:flex;min-height:0}
+.admNav{width:210px;flex:none;background:#f6f4ee;border-right:2px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:6px}
+.admNav button{height:48px;border:0;border-radius:12px;background:none;text-align:left;padding:0 14px;font:inherit;font-weight:800;font-size:15px;color:#55606f}
+.admNav button.on{background:#e8f0fc;color:var(--blue)}
+#admBody .sec{display:none;border:2px solid var(--line);margin:12px 16px}
+#admBody[data-t="v"] .sec[data-t="v"],#admBody[data-t="g"] .sec[data-t="g"],#admBody[data-t="t"] .sec[data-t="t"],#admBody[data-t="s"] .sec[data-t="s"],#admBody[data-t="x"] .sec[data-t="x"]{display:block}
+#admBody[data-t="x"] #kioskSec[style*="none"]{display:none}
+@media (max-width:640px){.admNav{width:120px}.admNav button{font-size:13px;padding:0 8px}}
+input,select{background:#fff;border-color:var(--line)}
+.add{background:var(--blue)}.add.sec2{background:var(--soft);color:var(--blue)}
+.sw{background:#d9d6cc}.sw.on{background:var(--green)}
+/* o'yinlar: bitta och fon */
+#gameScr{background:var(--bg)!important}
+.gTop{border-bottom:2px solid var(--line)}
+.gTitle{color:var(--ink)}
+.gStars{background:var(--soft);color:#d48a12}
+.gHill{display:none}
+.gSb{background:var(--soft)}
+.gCard{border:2px solid var(--line)}
+.gHint{color:var(--ink);font-size:20px}
+.gBall,.gOpt,.gColor,.gMenuB,.gCell{background:#fff;border:2px solid var(--line)}
+.gCell{background:var(--soft)}.gCell.has{background:#fff}
+.gHole{background:var(--soft);border-color:#d9d6cc}
+.gLineDrag{stroke:#b6bcc6}
+.gWin{background:#fbfaf6cc}.gWinIn{border:2px solid var(--line)}
+.gConf{display:none}
+.toast{background:var(--ink)}
 </style></head>
 <body>
 
@@ -92,7 +208,14 @@ input:focus,select:focus{border-color:#1b5fd9}
   <div class="top"><div class="logo">Tsunami <span>Kids</span></div><button class="ib" onclick="askParent(openAdmin)">🔒</button></div>
   <div class="chips" id="chips"></div>
   <div class="scroll"><div class="grid" id="grid"></div><div class="empty" id="empty" style="display:none"><b>🎈</b>Hali video yo'q.<br>Ota-onang 🔒 tugmasi orqali video qo'shadi.</div></div>
+  <button class="homeGames" onclick="Games.menu()">🎮 O'yinlar</button>
   <div class="timer" id="timerBox">⏰ <div class="bar"><i id="tbar"></i></div><span id="tleft"></span></div>
+</div>
+
+<!-- O'yinlar -->
+<div class="scr" id="gameScr">
+  <div class="gTop"><button class="ib" onclick="Games.back()||0" id="gBack">🏠</button><div class="gTitle" id="gTitle"></div><div class="gStars">⭐ 0</div></div>
+  <div id="gArea"></div><button id="gNext" style="display:none"></button>
 </div>
 
 <!-- 2. Pleyer -->
@@ -121,34 +244,38 @@ input:focus,select:focus{border-color:#1b5fd9}
 <!-- 4. Ota-ona paneli -->
 <div class="scr" id="admin">
   <div class="top"><div class="logo" style="font-size:22px">Sozlamalar</div><button class="ib" onclick="closeAdmin()">✕</button></div>
-  <div class="scroll" style="padding:0 0 30px">
-    <div class="sec"><h4>VIDEO YOKI KANAL QO'SHISH</h4>
+  <div class="admWrap"><div class="admNav" id="admNav">
+    <button data-t="v" class="on" onclick="admTab('v')">🎬 Videolar</button><button data-t="g" onclick="admTab('g')">🎮 O'yinlar</button>
+    <button data-t="t" onclick="admTab('t')">⏰ Vaqt</button><button data-t="s" onclick="admTab('s')">📊 Statistika</button><button data-t="x" onclick="admTab('x')">🔒 Xavfsizlik</button></div>
+  <div class="scroll" id="admBody" data-t="v" style="padding:0 0 30px">
+    <div class="sec" data-t="v"><h4>VIDEO YOKI KANAL QO'SHISH</h4>
       <input id="addUrl" placeholder="YouTube havolasi (video, shorts yoki kanal)" inputmode="url" autocomplete="off">
       <div class="two"><select id="addCat"></select></div>
       <button class="add" id="addBtn" onclick="addLink()">+ Qo'shish</button>
       <div class="msg" id="addMsg"></div>
       <div class="hint">Video: youtube.com/watch?v=… yoki youtu.be/…<br>Kanal: youtube.com/@kanalnomi — kanalning so'nggi videolari avtomatik qo'shiladi.</div>
     </div>
-    <div class="sec"><h4>KANALLAR</h4><div id="chList"></div></div>
-    <div class="sec"><h4>VIDEOLAR</h4><div id="vList"></div></div>
-    <div class="sec"><h4>TOIFALAR</h4><div id="catList"></div>
+    <div class="sec" data-t="v"><h4>KANALLAR</h4><div id="chList"></div></div>
+    <div class="sec" data-t="v"><h4>VIDEOLAR</h4><div id="vList"></div></div>
+    <div class="sec" data-t="v"><h4>TOIFALAR</h4><div id="catList"></div>
       <div class="two"><input id="newCat" placeholder="Yangi toifa nomi"><button class="add sec2" style="margin:0;flex:.5" onclick="addCat()">+</button></div></div>
-    <div class="sec"><h4>VAQT</h4>
+    <div class="sec" data-t="t"><h4>VAQT</h4>
       <div class="li">Kunlik limit <select id="limit" style="width:140px" onchange="setS('limit',+this.value)"><option value="0">Cheklovsiz</option><option value="15">15 daqiqa</option><option value="30">30 daqiqa</option><option value="45">45 daqiqa</option><option value="60">1 soat</option><option value="90">1,5 soat</option><option value="120">2 soat</option></select></div>
       <div class="li">Uxlash vaqti <button class="sw" id="swBed" onclick="toggleS('bedOn',this)"></button></div>
       <div class="two"><input type="time" id="bedFrom" onchange="setS('bedFrom',this.value)"><input type="time" id="bedTo" onchange="setS('bedTo',this.value)"></div>
       <div class="li" style="margin-top:6px">Har 20 daqiqada 5 daqiqa tanaffus <button class="sw" id="swBreak" onclick="toggleS('breakOn',this)"></button></div>
     </div>
-    <div class="sec"><h4>BUGUNGI STATISTIKA</h4><div id="stats"></div>
+    <div class="sec" data-t="g"><h4>O'YINLAR</h4><div id="gamesAdmin"></div></div>
+    <div class="sec" data-t="s"><h4>BUGUNGI STATISTIKA</h4><div id="stats"></div>
       <button class="add sec2" onclick="resetToday()">Bugungi vaqtni nolga qaytarish</button></div>
-    <div class="sec" id="kioskSec" style="display:none"><h4>PLANSHET REJIMI</h4>
+    <div class="sec" data-t="x" id="kioskSec" style="display:none"><h4>PLANSHET REJIMI</h4>
       <div class="li">Bolalar rejimi (kiosk) <button class="sw" id="swKiosk" onclick="toggleKiosk(this)"></button></div>
       <div class="hint">Yoqilganda planshetdan faqat Tsunami Kids ishlaydi: Home, panel, sozlamalar va boshqa ilovalar yopiq. Sozlamalarga kirish uchun shu yerda o'chiring, ish tugagach qayta yoqing.</div>
       <button class="add sec2" onclick="Native.openWifi()">Wi-Fi sozlamalari (kiosk vaqtincha o'chadi)</button>
     </div>
-    <div class="sec"><h4>XAVFSIZLIK</h4><button class="add sec2" onclick="changePin()">PIN-kodni o'zgartirish</button></div>
-    <div class="hint" style="text-align:center;margin:10px 20px 30px">Tsunami Kids 1.1 (brauzer) • videolar YouTube'ning rasmiy pleyerida ko'rsatiladi</div>
-  </div>
+    <div class="sec" data-t="x"><h4>XAVFSIZLIK</h4><button class="add sec2" onclick="changePin()">PIN-kodni o'zgartirish</button></div>
+    <div class="hint" style="text-align:center;margin:10px 20px 30px">Tsunami Kids 1.3 (brauzer) • videolar YouTube'ning rasmiy pleyerida ko'rsatiladi</div>
+  </div></div>
 </div>
 
 <!-- Overlays -->
@@ -157,6 +284,7 @@ input:focus,select:focus{border-color:#1b5fd9}
 <div class="ov" id="ovBreak"><div class="big">🤸</div><h2>Tanaffus!</h2><p>Ko'zlaringga dam ber: derazadan uzoqqa qara, o'rningdan tur, cho'zil.</p><div class="cd" id="brCd"></div><button class="link" onclick="askParent(endBreak)">Ota-ona: tanaffusni o'tkazib yuborish</button></div>
 <div class="toast" id="toast"></div>
 
+<script src="games.js" defer></script>
 <script>
 // ---------- storage ----------
 const DEF={videos:[],channels:[],cats:["Multfilm","Qo'shiq","Ilm"],pin:"",limit:60,bedOn:true,bedFrom:"21:00",bedTo:"07:00",breakOn:true,day:"",used:0,seen:{},bonus:0,sinceBreak:0};
@@ -227,6 +355,9 @@ function play(i){
 }
 function openPlayer(){
   const v=queue[qi];if(!v)return;
+  // har videodan oldin bitta qisqa o'yin (ota-ona o'chirib qo'yishi mumkin)
+  if(window.Games&&!openPlayer.ok){try{yt&&yt.pauseVideo()}catch(e){}Games.beforeVideo(()=>{openPlayer.ok=true;openPlayer();});return}
+  openPlayer.ok=false;
   show("player");$("ptitle").textContent=v.title||"";
   loadVid(v.id);renderNext();
   try{Native.keepScreenOn(true)}catch(e){}
@@ -245,6 +376,7 @@ function step(d){if(!queue.length)return;if(blocked())return;qi=(qi+d+queue.leng
 function closePlayer(){try{yt&&yt.pauseVideo()}catch(e){}playing=false;try{Native.keepScreenOn(false)}catch(e){}show("home");renderHome()}
 window.onAppPause=function(){try{yt&&yt.pauseVideo()}catch(e){}save()}
 window.onBack=function(){
+  if(cur==="gameScr"){if(!Games.back())show("home");return}
   if(cur==="player")closePlayer();
   else if(cur==="pin")pinCancel();
   else if(cur==="admin")closeAdmin();
@@ -320,6 +452,7 @@ function changePin(){S.pin="";askParent(openAdmin)}
 
 // ---------- ota-ona paneli ----------
 function openAdmin(){hideOv();show("admin");renderAdmin()}
+function admTab(t){$("admBody").dataset.t=t;document.querySelectorAll("#admNav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));$("admBody").scrollTop=0}
 function closeAdmin(){show("home");renderHome()}
 function setS(k,v){S[k]=v;save()}
 function toggleS(k,el){S[k]=!S[k];el.classList.toggle("on",S[k]);save()}
@@ -328,6 +461,7 @@ function renderAdmin(){
   $("chList").innerHTML=S.channels.length?S.channels.map((c,i)=>`<div class="li"><span class="nm">📺 ${esc(c.title)} <small style="color:#89a">(${(c.videos||[]).length} video • ${esc(c.cat)})</small></span><button class="x" onclick="refreshCh(${i})">⟳</button><button class="x" onclick="delCh(${i})">✕</button></div>`).join(""):`<div class="hint">Kanal qo'shilmagan</div>`;
   $("vList").innerHTML=S.videos.length?S.videos.map((v,i)=>`<div class="li"><img src="${thumb(v.id)}"><span class="nm">${esc(v.title)}<br><small style="color:#89a">${esc(v.cat)}</small></span><button class="x" onclick="delV(${i})">✕</button></div>`).join(""):`<div class="hint">Video qo'shilmagan</div>`;
   $("catList").innerHTML=S.cats.map((c,i)=>`<div class="li"><span class="nm">${esc(c)}</span><button class="x" onclick="delCat(${i})">✕</button></div>`).join("");
+  try{Games.renderAdmin()}catch(e){}
   try{if(window.Native&&Native.isOwner()){$("kioskSec").style.display="block";$("swKiosk").classList.toggle("on",Native.kioskOn())}}catch(e){}
   $("limit").value=String(S.limit);$("bedFrom").value=S.bedFrom;$("bedTo").value=S.bedTo;
   $("swBed").classList.toggle("on",S.bedOn);$("swBreak").classList.toggle("on",S.breakOn);
