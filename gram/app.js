@@ -23,7 +23,7 @@ const S = {
 
 /* ---------- helpers ---------- */
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">$1</a>'); }
+function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)'"&])/g, '<a href="$1" class="lnk" target="_blank" rel="noopener">$1</a>'); }
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
 function hhmm(d) { return new Date(d).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', hour12: false }); }
 function dayLabel(d) {
@@ -42,8 +42,12 @@ function listTime(d) {
 function avatar(p, extra = '') {
   const letter = esc((p.name || p.username || '?').trim()[0]?.toUpperCase() || '?');
   const on = isOnline(p.last_seen) ? ' on' : '';
-  return `<div class="av${on}" style="background:${COLORS[(p.color || 0) % COLORS.length]};${extra}">${letter}</div>`;
+  const g = p.kind && p.kind !== 'direct' ? ' grp' : '';
+  const img = p.photo ? `<img class="avimg" data-path="${esc(p.photo)}" alt="">` : '';
+  return `<div class="av${on}${g}" style="background:${COLORS[(p.color || 0) % COLORS.length]};${extra}">${letter}${img}</div>`;
 }
+const isGroupish = (c) => c && c.kind && c.kind !== 'direct';
+const NAMECOL = ['#f4a261', '#a78bfa', '#f6c453', '#4fd1c5', '#f472b6', '#60a5fa', '#84cc16', '#fb7185'];
 function savedAvatar(size = 52) {
   return `<div class="av saved" style="width:${size}px;height:${size}px"><svg width="${Math.round(size * 0.46)}" height="${Math.round(size * 0.46)}"><use href="#i-bookmark"/></svg></div>`;
 }
@@ -77,6 +81,13 @@ function chatStatus() {
   const c = S.chats.find((x) => x.id === S.chat.id);
   if (S.chat.isSaved) { $('cStat').innerHTML = 'faqat siz ko\'rasiz'; return; }
   if (c?.i_blocked) { $('cStat').innerHTML = 'bloklangan'; return; }
+  if (S.chat.kind !== 'direct') {
+    const ty = [...S.gtyping.keys()].map((u) => S.members.get(u)?.name).filter(Boolean);
+    if (ty.length) { $('cStat').innerHTML = `<span class="tyst">${esc(ty.slice(0, 2).join(', '))} yozmoqda<span class="tdots"><i></i><i></i><i></i></span></span>`; return; }
+    const n = c?.members || S.chat.peer.subs || S.members.size;
+    const on = [...S.members.values()].filter((m) => m.id !== S.me.id && isOnline(m.last_seen)).length;
+    $('cStat').innerHTML = S.chat.kind === 'channel' ? fmtSubs(n) : `${n} a'zo${on ? ` · ${on} onlayn` : ''}`; return;
+  }
   $('cStat').innerHTML = S.typing.has(S.chat.id) ? '<span class="tyst">yozmoqda<span class="tdots"><i></i><i></i><i></i></span></span>' : statusText(S.chat.peer);
 }
 function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
@@ -168,12 +179,14 @@ async function start() {
   await loadChats();
   const qs = new URLSearchParams(location.search);
   const want = qs.get('chat'); const go = qs.get('go'); const share = qs.get('share');
-  if (want || go || share || qs.get('src')) history.replaceState(null, '', location.pathname);
+  if (want || go || share || qs.get('src') || qs.get('c')) history.replaceState(null, '', location.pathname);
   if (want) openChat(want);
   else if (go === 'saved') openSaved();
   else if (go === 'hidden') showReveal();
   else if (go === 'search') setTimeout(() => $('q').focus(), 300);
   if (share) openSharePicker();
+  const cu = qs.get('c');
+  if (cu) { const { data: f } = await sb.rpc('tsg_find_channels', { q: cu }); const hit = (f || []).find((x) => x.cusername === cu.toLowerCase()); if (hit) openChannelPreview(hit.id); }
   subscribe(); heartbeat();
   setInterval(heartbeat, 30000);
   setInterval(() => { renderChats(); chatStatus(); }, 30000);
@@ -213,11 +226,13 @@ function renderChats() {
     return;
   }
   const rowHtml = (c, locked) => {
-    const p = { name: chatTitle(c), username: c.username, color: c.color, last_seen: c.i_blocked ? null : c.last_seen };
-    const mine = c.last_sender === S.me.id ? '<span style="color:var(--ac)">Siz: </span>' : '';
+    const p = { name: chatTitle(c), username: c.username, color: c.color, last_seen: c.i_blocked ? null : c.last_seen, kind: c.kind, photo: c.photo };
+    const mine = c.last_sender === S.me.id && c.kind !== 'channel' ? '<span style="color:var(--ac)">Siz: </span>'
+      : (c.kind === 'group' && c.sender_name && c.last_text && !String(c.last_text).startsWith('⏱') ? `<span style="color:var(--tx)">${esc(c.sender_name)}: </span>` : '');
     const badge = Number(c.unread) ? `<div class="badge">${c.unread}</div>` : (c.pinned ? lic('pin', 'pinmark') : '');
     const sub = c.i_blocked ? `${lic('block', 'tiny')}Bloklangan` : (draftHtml(c.id) || `${mine}${c.last_text ? previewHtml(c.last_text) : '@' + esc(c.username)}`);
-    return `<button class="row" data-chat="${c.id}"><div class="${locked ? 'lockav' : ''}">${avatar(p)}</div><div class="mid"><div class="t1">${esc(chatTitle(c))}<span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
+    const kic = c.kind === 'channel' ? lic('mega', 'kic') : c.kind === 'group' ? lic('users', 'kic') : '';
+    return `<button class="row" data-chat="${c.id}"><div class="${locked ? 'lockav' : ''}">${avatar(p)}</div><div class="mid"><div class="t1"><b class="tn">${kic}${esc(chatTitle(c))}</b><span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
       + `<div class="t2"><i>${sub}</i>${badge}</div></div></button>`;
   };
   let hidSec = '';
@@ -229,6 +244,7 @@ function renderChats() {
   }
   if (!list.length && !hidSec) { /* handled below */ }
   box.innerHTML = hidSec + savedRow + list.map((c) => rowHtml(c, false)).join('');
+  hydrate(box);
   for (const id of S.typing.keys()) typingChanged(id);
   return;
   box.innerHTML = savedRow + list.map((c) => {
@@ -252,7 +268,13 @@ async function search(q) {
     `<button class="row" data-user="${p.id}">${avatar(p)}<div class="mid"><div class="t1">${esc(p.name)}</div><div class="t2"><i>@${esc(p.username)}</i></div></div></button>`).join('')
     : '<div class="empty" style="padding:20px">Hech kim topilmadi</div>');
   S.found = data || [];
+  const { data: ch } = await sb.rpc('tsg_find_channels', { q });
+  if ($('q').value.trim().replace(/^@/, '').toLowerCase() !== q || !ch?.length) return;
+  box.insertAdjacentHTML('beforeend', '<div class="sec">Kanallar</div>' + ch.map((c) =>
+    `<button class="row" data-channel="${c.id}">${avatar({ name: c.title, color: 3, kind: 'channel', photo: c.photo })}<div class="mid"><div class="t1"><b class="tn">${lic('mega', 'kic')}${esc(c.title)}</b></div><div class="t2"><i>@${esc(c.cusername)} · ${fmtSubs(c.subs)}</i></div></div></button>`).join(''));
+  hydrate(box);
 }
+function fmtSubs(n) { n = Number(n) || 0; return `${n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : n} obunachi`; }
 
 /* ---------- chat ---------- */
 async function openChatWith(userId) {
@@ -266,13 +288,18 @@ async function openChatWith(userId) {
 async function openChat(id, peer) {
   const c = S.chats.find((x) => x.id === id);
   if (c?.hidden && !S.hiddenUnlocked) { if (!(await unlockHidden())) return; }
-  peer = peer || (c && { id: c.other, name: c.name, username: c.username, color: c.color, last_seen: c.last_seen });
+  peer = peer || (c && { id: c.other, name: c.name, username: c.username, color: c.color, last_seen: c.last_seen, kind: c.kind, photo: c.photo });
   if (!peer) return;
   const isSaved = peer.id === S.me.id;
-  S.chat = { id, peer, isSaved }; S.msgs = [];
+  const kind = c?.kind || peer.kind || 'direct';
+  S.chat = { id, peer, isSaved, kind, role: c?.role || peer.role || null, preview: !!peer.preview }; S.msgs = [];
+  $('chat').dataset.kind = kind;
   $('cAv').outerHTML = (isSaved ? savedAvatar(40) : avatar(peer, 'width:40px;height:40px;font-size:16px')).replace('<div class="av', '<div id="cAv" class="av');
+  hydrate($('chat').querySelector('.top'));
+  S.members = new Map(); if (kind !== 'direct') loadMembers(id); groupTyping(kind === 'group' ? id : null);
+  setChannelBar();
   $('cName').textContent = isSaved ? 'Saqlanganlar' : (c ? chatTitle(c) : peer.name);
-  $('blockbar').classList.toggle('hide', !c?.i_blocked); $('comp').classList.toggle('hide', !!c?.i_blocked);
+  $('blockbar').classList.toggle('hide', !c?.i_blocked); $('comp').classList.toggle('hide', !!c?.i_blocked || (kind === 'channel' && !['owner', 'admin'].includes(S.chat.role)));
   S.edit = null; setReply(null); chatStatus(); closeMsgSearch(); applyWall();
   $('txt').value = DRAFTS[id] || ''; autoGrow(); updateSendBtn();
   const cached = S.msgCache.get(id);
@@ -291,9 +318,10 @@ async function openChat(id, peer) {
     && cached.every((m, i) => m.read_at === fresh[i].read_at);
   S.msgs = fresh; S.msgCache.set(id, fresh);
   if (!same || rxChanged) renderMsgs(!same);
-  markRead();
+  if (kind === 'channel') channelViews(id);
+  if (!S.chat.preview) markRead();
 }
-function closeChat() { cancelEdit(); closeChatMenu(); saveDraft(); closeMsgSearch(); sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
+function closeChat() { groupTyping(null); closeInfo(); cancelEdit(); closeChatMenu(); saveDraft(); closeMsgSearch(); sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
 async function markRead() {
   if (!S.chat) return;
   if (!S.msgs.some((m) => m.sender !== S.me.id && !m.read_at)) return;
@@ -305,8 +333,15 @@ function skeletonMsgs() {
 }
 function alive(m) { return !m.expires_at || new Date(m.expires_at).getTime() > Date.now(); }
 const TTL_LBL = { 3600: '1 soat', 86400: '1 kun', 604800: '1 hafta' };
+function nameOf(uid) { return uid === S.me.id ? 'Siz' : (S.members.get(uid)?.name || S.names?.get(uid) || 'A\'zo'); }
 function sysText(m) {
   const who = m.sender === S.me.id ? 'Siz' : esc(senderName(m));
+  const b = String(m.body || ''); const ch = S.chat?.kind === 'channel';
+  if (b === 'create') return ch ? 'Kanal yaratildi' : `${who} guruhni yaratdi`;
+  if (b === 'leave') return `${who} guruhdan chiqdi`;
+  if (b.startsWith('add:')) return `${who} ${esc(nameOf(b.slice(4)))}ni qo'shdi`;
+  if (b.startsWith('kick:')) return `${who} ${esc(nameOf(b.slice(5)))}ni chiqardi`;
+  if (b.startsWith('title:')) return `${who} nomni «${esc(b.slice(6))}» ga o'zgartirdi`;
   const t = Number(String(m.body || '').split(':')[1]) || 0;
   return t ? `${who} o'chib ketadigan xabarlarni yoqdi: ${TTL_LBL[t] || ''}`.replace('Siz o\'chib ketadigan xabarlarni yoqdi', 'Siz o\'chib ketadigan xabarlarni yoqdingiz')
     : `${who} o'chib ketadigan xabarlarni o'chir${m.sender === S.me.id ? 'dingiz' : 'di'}`;
@@ -322,10 +357,11 @@ function sweepExpired() {
 setInterval(sweepExpired, 10000);
 function renderMsgs(scroll) {
   const box = $('msgs'); let last = ''; let html = '';
+  let prevS = null;
   for (const m of S.msgs.filter(alive)) {
     const d = new Date(m.created_at).toDateString();
-    if (d !== last) { html += `<div class="day">${dayLabel(m.created_at)}</div>`; last = d; }
-    html += msgHtml(m);
+    if (d !== last) { html += `<div class="day">${dayLabel(m.created_at)}</div>`; last = d; prevS = null; }
+    html += msgHtml(m, m.kind !== 'sys' && m.sender !== prevS); prevS = m.kind === 'sys' ? null : m.sender;
   }
   box.innerHTML = html; hydrate(box); typingBubble();
   if (scroll) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
@@ -337,14 +373,22 @@ function appendMsg(m) {
   const prev = S.msgs[S.msgs.length - 2];
   if (!prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString()) box.insertAdjacentHTML('beforeend', `<div class="day">${dayLabel(m.created_at)}</div>`);
   $('tyB')?.remove();
-  box.insertAdjacentHTML('beforeend', msgHtml(m)); hydrate(box);
+  const pv = S.msgs.filter(alive); const pm = pv[pv.length - 2];
+  box.insertAdjacentHTML('beforeend', msgHtml(m, !pm || pm.kind === 'sys' || pm.sender !== m.sender || new Date(pm.created_at).toDateString() !== new Date(m.created_at).toDateString())); hydrate(box);
+  if (S.chat?.kind === 'channel' && m.sender !== S.me.id) sb.rpc('tsg_view_posts', { p_ids: [m.id] });
   box.lastElementChild?.classList.add('pop'); typingBubble();
   if (near) requestAnimationFrame(() => { box.scrollTo({ top: box.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' }); });
 }
 function ticks(m) { return m.sender !== S.me.id || S.chat?.isSaved ? '' : (m.pending ? ' <svg class="tk"><use href="#l-clock"/></svg>' : (m.read_at ? ' <svg class="tk"><use href="#l-ticks"/></svg>' : ' <svg class="tk"><use href="#l-tick"/></svg>')); }
-function msgHtml(m) {
+function fmtViews(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n); }
+function msgHtml(m, first) {
   let h = msgCore(m);
   if (m.kind === 'sys') return h;
+  if (S.chat?.kind === 'group' && m.sender !== S.me.id && first) {
+    const mb = S.members.get(m.sender) || { name: S.names?.get(m.sender) || 'A\'zo', color: 0 };
+    const col = NAMECOL[(mb.color || 0) % NAMECOL.length];
+    h = h.replace(/^(<div [^>]*>)/, `$1<div class="gav">${avatar({ name: mb.name, color: mb.color }, 'width:30px;height:30px;font-size:13px')}</div><b class="gname" style="color:${col}">${esc(mb.name)}</b>`).replace('class="m ', 'class="m gfirst ');
+  }
   const q = m.reply_to ? quoteHtml(m.reply_to) : '';
   const rx = rxHtml(m.id);
   if (q) h = h.replace(/^(<div [^>]*>)/, `$1${q}`);
@@ -357,7 +401,7 @@ function kindLabel(m) {
   if (map[m.kind]) return `${lic(map[m.kind][0], 'tiny')}${esc(map[m.kind][1])}`;
   return esc(String(m.body || '').slice(0, 90));
 }
-function senderName(m) { if (!m) return ''; if (m.sender === S.me.id) return 'Siz'; const c = S.chats.find((x) => x.id === S.chat?.id); return c ? chatTitle(c) : (S.chat?.peer?.name || ''); }
+function senderName(m) { if (!m) return ''; if (m.sender === S.me.id) return 'Siz'; if (S.chat?.kind && S.chat.kind !== 'direct') return S.members.get(m.sender)?.name || S.names?.get(m.sender) || 'A\'zo'; const c = S.chats.find((x) => x.id === S.chat?.id); return c ? chatTitle(c) : (S.chat?.peer?.name || ''); }
 function quoteHtml(id) {
   const o = S.msgs.find((x) => x.id === id);
   return `<div class="q" data-goto="${id}"><b>${esc(o ? senderName(o) : 'Javob')}</b><span>${o ? kindLabel(o) : 'Xabar'}</span></div>`;
@@ -395,7 +439,7 @@ function heartBurst(el) {
 /* reply */
 function rerenderMsg(x) {
   const el = $('msgs').querySelector(`[data-k="${x.id}"]`); if (!el) return;
-  el.outerHTML = msgHtml(x); hydrate($('msgs'));
+  el.outerHTML = msgHtml(x, el.classList.contains('gfirst')); hydrate($('msgs'));
   const n = $('msgs').querySelector(`[data-k="${x.id}"]`); n?.classList.add('flash');
 }
 function setEdit(m) {
@@ -439,7 +483,11 @@ function tyChan(uid) {
   return ch;
 }
 function sendTyping(stop) {
-  const ch = S.chat; if (!ch || ch.isSaved) return;
+  const ch = S.chat; if (!ch || ch.isSaved || ch.kind === 'channel') return;
+  if (ch.kind === 'group') {
+    if (!stop && Date.now() - tyLast < 2500) return; if (stop && !tyLast) return; tyLast = stop ? 0 : Date.now();
+    S.gch?.send({ type: 'broadcast', event: 't', payload: { u: S.me.id, s: !!stop } }).catch(() => {}); return;
+  }
   const c = S.chats.find((x) => x.id === ch.id); if (c?.i_blocked || c?.blocked_me) return;
   if (!stop && Date.now() - tyLast < 2500) return;
   if (stop && !tyLast) return;
@@ -466,10 +514,12 @@ function typingBubble() {
   if (near) box.scrollTo({ top: box.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' });
 }
 function msgCore(m) {
-  if (m.kind === 'sys') return `<div class="sysm" data-k="${m.id}">${lic('timer', 'tiny')}${sysText(m)}</div>`;
-  const me = m.sender === S.me.id;
-  const meta = `<span class="meta">${m.expires_at ? lic('timer', 'mt') : ''}${m.edited_at ? '<em>tahrirlangan</em> ' : ''}${hhmm(m.created_at)}${ticks(m)}</span>`;
-  const cls = `m${me ? ' me' : ''}${m.pending ? ' up' : ''}`; const k = `data-k="${m.id}"`;
+  if (m.kind === 'sys') return `<div class="sysm" data-k="${m.id}">${lic(String(m.body || '').startsWith('ttl:') ? 'timer' : 'info', 'tiny')}${sysText(m)}</div>`;
+  const me = m.sender === S.me.id && S.chat?.kind !== 'channel';
+  const views = S.chat?.kind === 'channel' ? `<em class="vw">${lic('eye', 'mt')}${fmtViews(S.views?.get(m.id))}</em> ` : '';
+  const meta = `<span class="meta">${views}${m.expires_at ? lic('timer', 'mt') : ''}${m.edited_at ? '<em>tahrirlangan</em> ' : ''}${hhmm(m.created_at)}${S.chat?.kind === 'channel' ? '' : ticks(m)}</span>`;
+  const grp = S.chat?.kind === 'group' && !me;
+  const cls = `m${me ? ' me' : ''}${m.pending ? ' up' : ''}${grp ? ' gm' : ''}${S.chat?.kind === 'channel' ? ' post' : ''}`; const k = `data-k="${m.id}"`;
   const mt = m.meta || {}; const path = esc(m.media_path || ''); const src = m.localUrl ? ` src="${m.localUrl}"` : '';
   if (mt.from && S.chat?.isSaved) return msgHtml({ ...m, meta: { ...mt, from: undefined } }).replace(/^(<div [^>]*>)/, `$1<div class="fwd">↪ ${esc(mt.from)}</div>`);
   switch (m.kind) {
@@ -686,7 +736,10 @@ function viewPhoto(img) { $('vBody').innerHTML = `<img src="${img.src}" alt="">`
 /* ---------- realtime ---------- */
 function subscribe() {
   sb.channel('tsg-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tsg_members' }, () => scheduleListReload())
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tsg_messages' }, ({ new: m }) => {
+      if (S.chat?.id !== m.chat_id && !S.chats.some((x) => x.id === m.chat_id) && m.sender !== S.me.id) { scheduleListReload(); return; }
+      if (m.kind === 'sys' && S.chat?.id === m.chat_id && S.chat.kind !== 'direct' && /^(add|kick|leave|title)/.test(m.body || '')) { loadMembers(m.chat_id); scheduleListReload(); }
       if (m.kind === 'sys') { const cc = S.chats.find((x) => x.id === m.chat_id); if (cc) cc.ttl = Number(String(m.body).split(':')[1]) || 0; }
       if (m.sender !== S.me.id && S.typing.has(m.chat_id)) { clearTimeout(S.typing.get(m.chat_id)); S.typing.delete(m.chat_id); if (S.chat?.id === m.chat_id) { $('tyB')?.remove(); chatStatus(); } }
       if (S.chat?.id === m.chat_id) {
@@ -805,7 +858,7 @@ function openCtx(row) {
     ['rename', 'pen', 'Nomini o\'zgartirish'],
     [c.hidden ? 'unhide' : 'hide', c.hidden ? 'eye' : 'eyeoff', c.hidden ? 'Yashirishdan chiqarish' : 'Yashirish'],
     [c.pinned ? 'unpin' : 'pin', 'pin', c.pinned ? 'Qadashni bekor qilish' : 'Tepaga qadash'],
-    [c.i_blocked ? 'unblock' : 'block', 'block', c.i_blocked ? 'Blokdan chiqarish' : 'Bloklash'],
+    ...(isGroupish(c) ? [['leave', 'back', c.kind === 'channel' ? 'Kanaldan chiqish' : 'Guruhdan chiqish']] : [[c.i_blocked ? 'unblock' : 'block', 'block', c.i_blocked ? 'Blokdan chiqarish' : 'Bloklash']]),
     ['remove', 'trash', 'Ro\'yxatdan o\'chirish', 'danger'],
   ];
   const m = $('cmenu');
@@ -843,6 +896,8 @@ async function ctxAction(a) {
       const { error } = await sb.from('tsg_blocks').insert({ blocker: S.me.id, blocked: c.other });
       if (error && !/duplicate/i.test(error.message)) { toast('Bloklab bo\'lmadi'); return; }
       c.i_blocked = true; renderChats(); toast('Bloklandi');
+    } else if (a === 'leave') {
+      leaveGroup(c.id, c.kind);
     } else if (a === 'unblock') {
       await unblock(c);
     } else if (a === 'remove') {
@@ -933,12 +988,281 @@ async function changePin() {
   if (await ensurePin()) toast('PIN-kod yangilandi');
 }
 
+/* groups & channels */
+S.gtyping = new Map(); S.names = new Map(); S.views = new Map();
+async function loadMembers(id) {
+  const { data } = await sb.rpc('tsg_members_of', { p_chat: id });
+  if (S.chat?.id !== id) return;
+  S.members = new Map((data || []).map((m) => [m.user_id, { id: m.user_id, name: m.name, username: m.username, color: m.color, last_seen: m.last_seen, role: m.role }]));
+  const me = S.members.get(S.me.id); if (me) { S.chat.role = me.role; }
+  const missing = new Set();
+  for (const m of S.msgs) {
+    if (!S.members.has(m.sender) && !S.names.has(m.sender) && m.sender !== S.me.id) missing.add(m.sender);
+    const t = String(m.body || ''); if (m.kind === 'sys' && /^(add|kick):/.test(t)) { const u = t.split(':')[1]; if (!S.members.has(u) && !S.names.has(u)) missing.add(u); }
+  }
+  if (missing.size) { const { data: ps } = await sb.from('tsg_profiles').select('id,name').in('id', [...missing]); (ps || []).forEach((p) => S.names.set(p.id, p.name)); }
+  if (S.chat?.id === id) { renderMsgs(false); chatStatus(); setChannelBar(); }
+}
+function groupTyping(id) {
+  if (S.gch) { sb.removeChannel(S.gch); S.gch = null; } S.gtyping.clear();
+  if (!id) return;
+  S.gch = sb.channel('tsgc:' + id, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 't' }, ({ payload: p }) => {
+      if (!p?.u || !S.members.has(p.u) || S.chat?.id !== id) return;
+      clearTimeout(S.gtyping.get(p.u));
+      if (p.s) S.gtyping.delete(p.u); else S.gtyping.set(p.u, setTimeout(() => { S.gtyping.delete(p.u); chatStatus(); }, 5500));
+      chatStatus();
+    }).subscribe();
+}
+async function channelViews(id) {
+  const ids = S.msgs.filter((m) => m.kind !== 'sys' && m.sender !== S.me.id && !m.pending).map((m) => m.id).slice(-100);
+  if (ids.length) await sb.rpc('tsg_view_posts', { p_ids: ids });
+  const { data } = await sb.rpc('tsg_post_views', { p_chat: id });
+  if (S.chat?.id !== id) return;
+  S.views = new Map((data || []).map((r) => [r.message_id, r.n]));
+  $('msgs').querySelectorAll('.m.post').forEach((el) => { const v = el.querySelector('.vw'); if (v) v.innerHTML = lic('eye', 'mt') + fmtViews(S.views.get(Number(el.dataset.k))); });
+}
+function setChannelBar() {
+  const bar = $('chbar'); const ch = S.chat;
+  if (!ch || ch.kind !== 'channel' || ['owner', 'admin'].includes(ch.role)) { bar.classList.add('hide'); return; }
+  bar.classList.remove('hide');
+  bar.innerHTML = ch.preview || !ch.role ? '<button class="btn" id="chJoin">Obuna bo\'lish</button>' : `<button class="chsub" id="chLeave">${lic('tick')}Obunadasiz</button>`;
+}
+async function openChannelPreview(id) {
+  const known = S.chats.find((x) => x.id === id); if (known) { openChat(id); return; }
+  const { data } = await sb.rpc('tsg_channel_info', { p_chat: id }); const c = data?.[0];
+  if (!c) { toast('Kanal topilmadi'); return; }
+  await openChat(id, { id: null, name: c.title, username: c.cusername, color: 3, kind: 'channel', photo: c.photo, subs: c.subs, preview: true });
+  $('comp').classList.add('hide');
+}
+async function joinChannel() {
+  const id = S.chat?.id; const { error } = await sb.rpc('tsg_join', { p_chat: id });
+  if (error) { toast('Obuna bo\'lib bo\'lmadi'); return; }
+  S.chat.preview = false; S.chat.role = 'member'; setChannelBar(); toast('Obuna bo\'ldingiz'); await loadChats(); chatStatus();
+}
+async function leaveGroup(id, kind) {
+  const ok = await askConfirm(kind === 'channel' ? 'Kanaldan chiqish' : 'Guruhdan chiqish', kind === 'channel' ? 'Obunani bekor qilasizmi?' : 'Guruhdan chiqsangiz, xabarlarni ko\'ra olmaysiz.', 'Chiqish', true);
+  if (!ok) return false;
+  const { error } = await sb.rpc('tsg_group_leave', { p_chat: id });
+  if (error) { toast('Chiqib bo\'lmadi'); return false; }
+  if (S.chat?.id === id) { closeInfo(); history.back(); }
+  S.chats = S.chats.filter((x) => x.id !== id); renderChats(); toast(kind === 'channel' ? 'Obuna bekor qilindi' : 'Guruhdan chiqdingiz'); return true;
+}
+/* new group / channel */
+function openNewMenu() {
+  pickModal('Yangi', '', [['group', `${lic('users')}Yangi guruh`], ['channel', `${lic('mega')}Yangi kanal`], ['bot', `${lic('bot')}Bot Studio`]]).then((v) => {
+    if (v === 'group') openCreate('group'); if (v === 'channel') openCreate('channel'); if (v === 'bot') { if (window.openBotStudio) window.openBotStudio(); else toast('Bot Studio tez orada'); }
+  });
+}
+const CR = { kind: 'group', sel: new Map(), step: 1, photo: null };
+function openCreate(kind) {
+  Object.assign(CR, { kind, sel: new Map(), step: kind === 'group' ? 1 : 2, photo: null });
+  renderCreate(); $('create').classList.remove('hide', 'closing');
+}
+function closeCreate() { $('create').classList.add('closing'); setTimeout(() => { $('create').classList.add('hide'); $('create').classList.remove('closing'); }, REDUCED ? 0 : 220); }
+function contactList() {
+  return S.chats.filter((c) => c.kind === 'direct' && c.other && c.other !== S.me.id && !c.i_blocked && !c.blocked_me)
+    .map((c) => ({ id: c.other, name: c.name, username: c.username, color: c.color, last_seen: c.last_seen }));
+}
+function pickRows(list) {
+  return list.map((p) => `<button class="row pk${CR.sel.has(p.id) ? ' on' : ''}" data-pick="${p.id}">${avatar(p)}<div class="mid"><div class="t1">${esc(p.name)}</div><div class="t2"><i>@${esc(p.username)}</i></div></div><span class="ck">${lic('tick')}</span></button>`).join('');
+}
+function renderCreate() {
+  const box = $('createBox'); const g = CR.kind === 'group';
+  if (CR.step === 1) {
+    box.innerHTML = `<div class="crhd"><button class="ib" id="crX">${lic('x')}</button><b>${S.addTo ? 'A\'zo qo\'shish' : 'Yangi guruh'}</b><button class="crnext" id="crNext">${S.addTo ? 'Qo\'shish' : 'Keyingi'}</button></div>`
+      + `<div class="chips" id="crChips">${[...CR.sel.values()].map((p) => `<span data-unpick="${p.id}">${esc(p.name)} ${lic('x')}</span>`).join('')}</div>`
+      + `<label class="srch"><svg width="18" height="18"><use href="#i-search"/></svg><input id="crQ" placeholder="Ism yoki @foydalanuvchi" autocapitalize="off"></label>`
+      + `<div class="sec">Kontaktlar</div><div id="crList">${pickRows(contactList().filter((p) => !S.addTo || !S.members.has(p.id)))}</div>`;
+    $('crQ').oninput = async (e) => {
+      const q = e.target.value.trim().replace(/^@/, '').toLowerCase().replace(/[%,()*\\\\]/g, '');
+      if (q.length < 2) { $('crList').innerHTML = pickRows(contactList()); return; }
+      const { data } = await sb.from('tsg_profiles').select('id,username,name,color,last_seen').or(`username.ilike.%${q}%,name.ilike.%${q}%`).neq('id', S.me.id).limit(20);
+      CR.found = data || []; $('crList').innerHTML = pickRows(CR.found.filter((p) => !S.addTo || !S.members.has(p.id)));
+    };
+    return;
+  }
+  box.innerHTML = `<div class="crhd"><button class="ib" id="crBack">${lic(g ? 'back' : 'x')}</button><b>${g ? 'Yangi guruh' : 'Yangi kanal'}</b><button class="crnext" id="crMake">Yaratish</button></div>`
+    + `<div class="crform"><button class="crph" id="crPh">${CR.photo ? `<img src="${URL.createObjectURL(CR.photo)}" alt="">` : lic('image')}</button>`
+    + `<input class="inp" id="crTitle" maxlength="64" placeholder="${g ? 'Guruh nomi' : 'Kanal nomi'}" value="${esc(CR.title || '')}">`
+    + `<textarea class="inp" id="crAbout" maxlength="255" rows="2" placeholder="Ta'rif (ixtiyoriy)">${esc(CR.about || '')}</textarea>`
+    + (g ? '' : `<div class="crl">Ochiq havola (ixtiyoriy)</div><label class="cru"><span>@</span><input id="crUser" maxlength="32" placeholder="tsunami_mobile" autocapitalize="off" value="${esc(CR.user || '')}"></label><small class="crh">Havola bo'lsa, kanalni qidiruvdan topib obuna bo'lish mumkin. Bo'lmasa, faqat siz qo'shganlar ko'radi.</small>`)
+    + (g ? `<div class="sec">${CR.sel.size} a'zo</div>${[...CR.sel.values()].map((p) => `<div class="row">${avatar(p)}<div class="mid"><div class="t1">${esc(p.name)}</div></div></div>`).join('')}` : '') + '</div>';
+}
+async function makeGroup() {
+  const title = $('crTitle').value.trim(); if (!title) { toast('Nomini yozing'); $('crTitle').focus(); return; }
+  const user = CR.kind === 'channel' ? ($('crUser').value.trim().toLowerCase().replace(/^@/, '')) : '';
+  if (user && !/^[a-z0-9_]{4,32}$/.test(user)) { toast('Havola: 4–32 ta lotin harf, raqam yoki _'); return; }
+  $('crMake').disabled = true;
+  const { data: id, error } = await sb.rpc('tsg_create_group', { p_kind: CR.kind, p_title: title, p_members: [...CR.sel.keys()], p_username: user || null, p_about: $('crAbout').value.trim() || null });
+  if (error) { $('crMake').disabled = false; toast(/unique|duplicate/i.test(error.message) ? 'Bu havola band, boshqasini yozing' : 'Yaratib bo\'lmadi'); return; }
+  if (CR.photo) await setGroupPhoto(id, CR.photo, title);
+  closeCreate(); await loadChats(); openChat(id);
+}
+async function setGroupPhoto(id, file, title) {
+  const { blob } = await shrinkImage(file, 640);
+  const path = `${id}/avatar-${Date.now()}.jpg`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+  if (error) { toast('Rasm yuklanmadi'); return; }
+  await sb.rpc('tsg_group_update', { p_chat: id, p_title: title || null, p_about: null, p_photo: path, p_username: null });
+}
+/* group info */
+async function openInfo() {
+  const ch = S.chat; if (!ch || ch.kind === 'direct') return;
+  const c = S.chats.find((x) => x.id === ch.id) || {};
+  const { data: inf } = await sb.rpc('tsg_channel_info', { p_chat: ch.id }); const info = inf?.[0] || {};
+  S.info = info;
+  const adm = ['owner', 'admin'].includes(ch.role); const g = ch.kind === 'group';
+  const mem = [...S.members.values()];
+  $('infoBox').innerHTML = `<div class="crhd"><button class="ib" id="infX">${lic('back')}</button><b>${g ? 'Guruh' : 'Kanal'}</b>${adm ? '<button class="crnext" id="infEdit">Tahrirlash</button>' : '<span></span>'}</div>`
+    + `<div class="infhead">${avatar({ name: info.title || ch.peer.name, color: c.color ?? 3, kind: ch.kind, photo: info.photo }, 'width:92px;height:92px;font-size:36px')}<b>${esc(info.title || ch.peer.name)}</b>`
+    + `<small>${g ? `${info.subs || mem.length} a'zo · ${mem.filter((m) => isOnline(m.last_seen) || m.id === S.me.id).length} onlayn` : fmtSubs(info.subs)}</small>`
+    + (info.about ? `<p>${linkify(info.about)}</p>` : '') + (info.cusername ? `<div class="inflink">${lic('link')}<span>tsunamigram/@${esc(info.cusername)}</span><button class="ib" id="infCopy">${lic('copy')}</button></div>` : '') + '</div>'
+    + (adm && g ? `<button class="row infact" id="infAdd">${lic('plus')}<span>A'zo qo'shish</span></button>` : '')
+    + `<div class="sec">${g ? 'A\'zolar' : 'Adminlar'}</div>`
+    + mem.filter((m) => g || m.role !== 'member').map((m) => `<button class="row" data-mem="${m.id}">${avatar(m)}<div class="mid"><div class="t1">${esc(m.id === S.me.id ? m.name + ' (siz)' : m.name)}<span class="role">${m.role === 'owner' ? 'ega' : m.role === 'admin' ? 'admin' : ''}</span></div><div class="t2"><i>${m.id === S.me.id ? 'onlayn' : statusText(m)}</i></div></div></button>`).join('')
+    + `<button class="row infact danger" id="infLeave">${lic('back')}<span>${g ? 'Guruhdan chiqish' : 'Kanaldan chiqish'}</span></button>`;
+  hydrate($('infoBox'));
+  $('info').classList.remove('hide', 'closing');
+}
+function closeInfo() { if ($('info').classList.contains('hide')) return; $('info').classList.add('closing'); setTimeout(() => { $('info').classList.add('hide'); $('info').classList.remove('closing'); }, REDUCED ? 0 : 220); }
+async function memberAction(uid) {
+  const ch = S.chat; const m = S.members.get(uid); if (!m || uid === S.me.id) return;
+  const items = [['msg', `${lic('chat')}Xabar yozish`]];
+  if (ch.role === 'owner') items.push(m.role === 'admin' ? ['demote', `${lic('users')}Adminlikdan olish`] : ['promote', `${lic('star')}Admin qilish`]);
+  if (ch.role === 'owner' || (ch.role === 'admin' && m.role === 'member')) items.push(['kick', `${lic('trash')}${ch.kind === 'group' ? 'Guruhdan chiqarish' : 'Kanaldan chiqarish'}`, 'danger']);
+  const v = await pickModal(m.name, '@' + m.username, items); if (!v) return;
+  if (v === 'msg') { closeInfo(); openChatWith(uid); return; }
+  if (v === 'promote' || v === 'demote') { const { error } = await sb.rpc('tsg_group_role', { p_chat: ch.id, p_user: uid, p_role: v === 'promote' ? 'admin' : 'member' }); if (error) toast('Bo\'lmadi'); }
+  if (v === 'kick') { if (!(await askConfirm('Chiqarish', `${m.name} chiqarilsinmi?`, 'Chiqarish', true))) return; const { error } = await sb.rpc('tsg_group_remove', { p_chat: ch.id, p_user: uid }); if (error) toast('Bo\'lmadi'); }
+  await loadMembers(ch.id); openInfo();
+}
+async function editInfo() {
+  const ch = S.chat; const i = S.info || {};
+  openModal(`<h3>Tahrirlash</h3><div class="edinfo"><button class="crph" id="eiPh">${lic('image')}</button><input class="inp" id="eiT" maxlength="64" value="${esc(i.title || '')}" placeholder="Nomi">`
+    + `<textarea class="inp" id="eiA" rows="2" maxlength="255" placeholder="Ta'rif">${esc(i.about || '')}</textarea>`
+    + (ch.kind === 'channel' ? `<label class="cru"><span>@</span><input id="eiU" maxlength="32" value="${esc(i.cusername || '')}" placeholder="ochiq havola"></label>` : '')
+    + `</div><div class="acts"><button class="ghost" data-r="0">Bekor</button><button class="btn" data-r="1">Saqlash</button></div>`);
+  let photo = null;
+  $('eiPh').onclick = () => { $('grpIn').onchange = (e) => { photo = e.target.files[0]; e.target.value = ''; if (photo) $('eiPh').innerHTML = `<img src="${URL.createObjectURL(photo)}" alt="">`; }; $('grpIn').click(); };
+  $('dlg').onclick = async (e) => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    if (b.dataset.r === '0') { closeModal(); return; }
+    const u = ch.kind === 'channel' ? $('eiU').value.trim().toLowerCase().replace(/^@/, '') : null;
+    if (u && !/^[a-z0-9_]{4,32}$/.test(u)) { toast('Havola: 4–32 ta lotin harf, raqam yoki _'); return; }
+    closeModal();
+    let path = null;
+    if (photo) { const { blob } = await shrinkImage(photo, 640); path = `${ch.id}/avatar-${Date.now()}.jpg`; const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) { toast('Rasm yuklanmadi'); path = null; } }
+    const { error } = await sb.rpc('tsg_group_update', { p_chat: ch.id, p_title: $('eiT').value.trim(), p_about: $('eiA').value.trim(), p_photo: path, p_username: u });
+    if (error) { toast(/unique|duplicate/i.test(error.message) ? 'Bu havola band' : 'Saqlab bo\'lmadi'); return; }
+    toast('Saqlandi'); await loadChats();
+    const c = S.chats.find((x) => x.id === ch.id); if (c) { S.chat.peer = { ...S.chat.peer, name: c.name, photo: c.photo }; $('cName').textContent = chatTitle(c); $('cAv').outerHTML = avatar({ ...S.chat.peer, kind: c.kind }, 'width:40px;height:40px;font-size:16px').replace('<div class="av', '<div id="cAv" class="av'); hydrate($('chat').querySelector('.top')); }
+    openInfo();
+  };
+}
+function bindGroups() {
+  $('create').onclick = async (e) => {
+    if (e.target.closest('#crX')) { S.addTo = null; closeCreate(); return; }
+    if (e.target.closest('#crBack')) { if (CR.kind === 'group') { CR.title = $('crTitle').value; CR.about = $('crAbout').value; CR.step = 1; renderCreate(); } else closeCreate(); return; }
+    const pk = e.target.closest('[data-pick]');
+    if (pk) {
+      const id = pk.dataset.pick; const p = [...contactList(), ...(CR.found || [])].find((x) => x.id === id);
+      if (CR.sel.has(id)) CR.sel.delete(id); else if (p) CR.sel.set(id, p);
+      pk.classList.toggle('on', CR.sel.has(id));
+      $('crChips').innerHTML = [...CR.sel.values()].map((x) => `<span data-unpick="${x.id}">${esc(x.name)} ${lic('x')}</span>`).join(''); return;
+    }
+    const up = e.target.closest('[data-unpick]'); if (up) { CR.sel.delete(up.dataset.unpick); renderCreate(); return; }
+    if (e.target.closest('#crNext')) {
+      if (S.addTo) {
+        if (!CR.sel.size) { toast('Kamida bitta odam tanlang'); return; }
+        const { error } = await sb.rpc('tsg_group_add', { p_chat: S.addTo, p_users: [...CR.sel.keys()] });
+        S.addTo = null; closeCreate(); if (error) { toast('Qo\'shib bo\'lmadi'); return; }
+        toast('Qo\'shildi'); await loadMembers(S.chat.id); openInfo(); return;
+      }
+      CR.step = 2; renderCreate(); setTimeout(() => $('crTitle')?.focus(), 80); return;
+    }
+    if (e.target.closest('#crPh')) { CR.title = $('crTitle').value; CR.about = $('crAbout').value; CR.user = $('crUser')?.value; $('grpIn').onchange = (ev) => { CR.photo = ev.target.files[0] || CR.photo; ev.target.value = ''; renderCreate(); }; $('grpIn').click(); return; }
+    if (e.target.closest('#crMake')) makeGroup();
+  };
+  $('info').onclick = (e) => {
+    if (e.target.closest('#infX')) { closeInfo(); return; }
+    if (e.target.closest('#infEdit')) { editInfo(); return; }
+    if (e.target.closest('#infAdd')) { S.addTo = S.chat.id; Object.assign(CR, { kind: 'group', sel: new Map(), step: 1 }); renderCreate(); $('create').classList.remove('hide', 'closing'); return; }
+    if (e.target.closest('#infLeave')) { leaveGroup(S.chat.id, S.chat.kind); return; }
+    if (e.target.closest('#infCopy')) { navigator.clipboard?.writeText(`${location.origin}${location.pathname}?c=${S.info?.cusername}`).then(() => toast('Havola nusxalandi')); return; }
+    const m = e.target.closest('[data-mem]'); if (m) memberAction(m.dataset.mem);
+  };
+  $('chbar').onclick = (e) => { if (e.target.closest('#chJoin')) joinChannel(); if (e.target.closest('#chLeave')) leaveGroup(S.chat.id, 'channel'); };
+  document.querySelector('#chat .chead').onclick = () => { if (S.chat?.kind !== 'direct') openInfo(); };
+  $('cAv').parentElement.addEventListener('click', (e) => { if (e.target.closest('#cAv') && S.chat?.kind !== 'direct') openInfo(); });
+}
+
+/* mini browser */
+const NOFRAME = /(^|\.)(google\.[a-z.]+|gmail\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|t\.me|telegram\.org|linkedin\.com|github\.com|whatsapp\.com|apple\.com|icloud\.com|microsoft\.com|live\.com|amazon\.[a-z.]+|paypal\.com|click\.uz|payme\.uz|uzum\.uz|my\.gov\.uz|reddit\.com|tiktok\.com|netflix\.com|spotify\.com|claude\.ai|openai\.com|chatgpt\.com|wikipedia\.org)$/i;
+const BR = { depth: 0, fwd: 0, nav: '', url: '' };
+function ytEmbed(u) {
+  const m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/i);
+  return m ? `https://www.youtube.com/embed/${m[1]}?autoplay=1&playsinline=1&rel=0` : null;
+}
+function openExternal(u) { const a2 = document.createElement('a'); a2.href = u; a2.target = '_blank'; a2.rel = 'noopener'; a2.click(); }
+function openBrowser(url) {
+  let u; try { u = new URL(url); } catch (e) { return; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') { openExternal(url); return; }
+  const yt = ytEmbed(url);
+  if (!yt && (u.protocol === 'http:' || NOFRAME.test(u.hostname))) { openExternal(url); return; }
+  BR.depth = 0; BR.fwd = 0; BR.nav = ''; BR.url = url; BR.loads = 0;
+  $('brHost').innerHTML = `${u.protocol === 'https:' ? lic('lock', 'tiny') : ''}${esc(u.hostname.replace(/^www\./, ''))}`;
+  $('brTitle').textContent = yt ? 'YouTube' : (u.pathname.length > 1 ? decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || u.hostname).replace(/[-_]/g, ' ').slice(0, 60) : u.hostname.replace(/^www\./, ''));
+  $('brHint').classList.add('hide'); $('brProg').className = 'brprog run';
+  newFrame(yt || url);
+  $('browser').classList.remove('hide', 'closing'); brButtons();
+  history.pushState({ ...(history.state || {}), br: 1 }, '');
+  clearTimeout(BR.hintT); BR.hintT = setTimeout(() => $('brHint').classList.remove('hide'), 7000);
+}
+function closeBrowser(fromPop) {
+  $('browser').classList.add('closing');
+  setTimeout(() => { $('browser').classList.add('hide'); $('browser').classList.remove('closing'); $('brFrame')?.remove(); }, REDUCED ? 0 : 240);
+  const back = BR.depth + (fromPop === true ? 0 : 1); BR.depth = 0; BR.fwd = 0; if (back > 0) { BR.ignore = 1; history.go(-back); }
+}
+function brButtons() { $('brBack').disabled = BR.depth <= 0; $('brFwd').disabled = BR.fwd <= 0; }
+function newFrame(src) {
+  $('brFrame')?.remove();
+  const fr = document.createElement('iframe'); fr.id = 'brFrame'; fr.title = 'Sahifa'; fr.referrerPolicy = 'strict-origin-when-cross-origin';
+  fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation');
+  fr.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'; fr.allowFullscreen = true;
+  fr.addEventListener('load', onFrameLoad); fr.src = src;
+  $('brWrap').prepend(fr);
+}
+function onFrameLoad() {
+  {
+    if ($('browser').classList.contains('hide')) return;
+    BR.loads++;
+    if (BR.nav === 'back') { BR.depth--; BR.fwd++; } else if (BR.nav === 'fwd') { BR.depth++; BR.fwd--; } else if (BR.nav === 'reload') { /* same */ } else if (BR.loads > 1) { BR.depth++; BR.fwd = 0; }
+    BR.nav = ''; $('brProg').className = 'brprog done'; brButtons();
+    clearTimeout(BR.hintT); $('brHint').classList.add('hide');
+  }
+}
+function bindBrowser() {
+  $('brX').onclick = () => closeBrowser();
+  $('brBack').onclick = () => { if (BR.depth > 0) { BR.nav = 'back'; $('brProg').className = 'brprog run'; history.back(); } };
+  $('brFwd').onclick = () => { if (BR.fwd > 0) { BR.nav = 'fwd'; $('brProg').className = 'brprog run'; history.forward(); } };
+  $('brReload').onclick = () => { const back = BR.depth; BR.depth = 0; BR.fwd = 0; BR.loads = 0; if (back > 0) { BR.ignore = 1; history.go(-back); } $('brProg').className = 'brprog run'; newFrame(ytEmbed(BR.url) || BR.url); brButtons(); };
+  $('brExt').onclick = () => openExternal(BR.url);
+  $('brHintGo').onclick = () => openExternal(BR.url);
+  $('brShare').onclick = () => { if (navigator.share) navigator.share({ url: BR.url }).catch(() => {}); else navigator.clipboard?.writeText(BR.url).then(() => toast('Havola nusxalandi')); };
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('a.lnk'); if (!l) return;
+    e.preventDefault(); e.stopPropagation(); openBrowser(l.href);
+  }, true);
+}
+
 /* chat menu: timer + wallpaper */
 function openChatMenu() {
   if (!S.chat) return;
   const c = S.chats.find((x) => x.id === S.chat.id); const ttl = c?.ttl || 0;
   const m = $('chatMenu');
-  m.innerHTML = (S.chat.isSaved || c?.i_blocked || c?.blocked_me ? '' : `<div class="cmi">${lic('timer')}O'chib ketadigan xabarlar</div><div class="seg">${[[0, 'O\'chiq'], [3600, '1 soat'], [86400, '1 kun'], [604800, '1 hafta']].map(([v, l]) => `<button data-ttl="${v}" class="${v === ttl ? 'on' : ''}">${l}</button>`).join('')}</div>`)
+  const noTtl = S.chat.isSaved || c?.i_blocked || c?.blocked_me || (S.chat.kind === 'channel' && !['owner', 'admin'].includes(S.chat.role)) || S.chat.preview;
+  m.innerHTML = (noTtl ? '' : `<div class="cmi">${lic('timer')}O'chib ketadigan xabarlar</div><div class="seg">${[[0, 'O\'chiq'], [3600, '1 soat'], [86400, '1 kun'], [604800, '1 hafta']].map(([v, l]) => `<button data-ttl="${v}" class="${v === ttl ? 'on' : ''}">${l}</button>`).join('')}</div>`)
     + `<button class="cmi${S.chat.isSaved ? '' : ' sep'}" data-cm="wall">${lic('image')}Chat foni</button>`;
   m.classList.remove('hide', 'on'); $('dim').classList.remove('hide');
   requestAnimationFrame(() => { m.classList.add('on'); $('dim').classList.add('on'); });
@@ -1224,12 +1548,13 @@ async function openSharePicker() {
   const n = sh.files.length;
   const all = (p) => sh.files.every((f) => f.type.startsWith(p));
   const what = n ? `${n} ta ${all('image/') ? 'rasm' : all('video/') ? 'video' : 'fayl'}` : 'Matn';
-  const list = S.chats.filter((c) => c.other !== S.me.id && !isRemoved(c) && !c.hidden && !c.i_blocked).sort((a, b) => new Date(b.last_at) - new Date(a.last_at));
+  const list = S.chats.filter((c) => c.other !== S.me.id && !isRemoved(c) && !c.hidden && !c.i_blocked && (c.kind !== 'channel' || ['owner', 'admin'].includes(c.role))).sort((a, b) => new Date(b.last_at) - new Date(a.last_at));
   const thumbs = sh.files.slice(0, 4).map((f) => f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="">` : `<span>${lic(f.type.startsWith('video/') ? 'video' : 'clip')}</span>`).join('');
   $('shareBox').innerHTML = `<div class="shhd"><b>Kimga yuborish?</b><button class="ib" id="shX">${lic('x')}</button></div>`
     + `<div class="shwhat">${thumbs}<em>${esc(what)}${sh.text ? ' · ' + esc(sh.text.slice(0, 60)) : ''}</em></div>`
     + `<div class="shlist"><button class="row" data-share="saved">${savedAvatar()}<div class="mid"><div class="t1">Saqlanganlar</div></div></button>`
-    + list.map((c) => `<button class="row" data-share="${c.id}">${avatar({ name: chatTitle(c), username: c.username, color: c.color })}<div class="mid"><div class="t1">${esc(chatTitle(c))}</div><div class="t2"><i>@${esc(c.username)}</i></div></div></button>`).join('') + '</div>';
+    + list.map((c) => `<button class="row" data-share="${c.id}">${avatar({ name: chatTitle(c), username: c.username, color: c.color, kind: c.kind, photo: c.photo })}<div class="mid"><div class="t1">${esc(chatTitle(c))}</div><div class="t2"><i>${c.kind === 'direct' ? '@' + esc(c.username) : c.kind === 'group' ? c.members + ' a\'zo' : 'kanal'}</i></div></div></button>`).join('') + '</div>';
+  hydrate($('shareBox'));
   $('share').classList.remove('hide');
 }
 function closeShare() { $('share').classList.add('closing'); setTimeout(() => { $('share').classList.add('hide'); $('share').classList.remove('closing'); }, REDUCED ? 0 : 200); S.share = null; }
@@ -1380,6 +1705,8 @@ $('home').addEventListener('click', (e) => {
   if (e.target.closest('[data-saved]')) { openSaved(); return; }
   const chat = e.target.closest('[data-chat]'); if (chat) { openChat(chat.dataset.chat); return; }
   const user = e.target.closest('[data-user]'); if (user) { openChatWith(user.dataset.user); return; }
+  const chn = e.target.closest('[data-channel]'); if (chn) { $('q').value = ''; $('found').innerHTML = ''; openChannelPreview(chn.dataset.channel); return; }
+  if (e.target.closest('#fab')) { openNewMenu(); return; }
   const pal = e.target.closest('[data-pal]'); if (pal) { S.theme.p = pal.dataset.pal; applyTheme(); renderSettings(); return; }
   const fs = e.target.closest('[data-fs]'); if (fs) { S.theme.fs = Number(fs.dataset.fs); applyTheme(); renderSettings(); return; }
   if (e.target.closest('#darkSw')) { S.theme.m = S.theme.m === 'dark' ? 'light' : 'dark'; applyTheme(); renderSettings(); return; }
@@ -1412,7 +1739,11 @@ $('back').onclick = () => history.back();
     active = false;
   });
 })();
-window.addEventListener('popstate', () => { if (S.chat) closeChat(); });
+window.addEventListener('popstate', () => {
+  if (BR.ignore) { BR.ignore--; return; }
+  if (!$('browser').classList.contains('hide') && !$('browser').classList.contains('closing')) { if (history.state?.br) return; BR.depth = 0; BR.fwd = 0; closeBrowser(true); return; }
+  if (S.chat) closeChat();
+});
 $('txt').oninput = () => { autoGrow(); updateSendBtn(); saveDraft(); if ($('txt').value.trim()) sendTyping(false); };
 $('txt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); sendText(); } };
 $('sendBtn').onclick = () => { if ($('txt').value.trim()) sendText(); else startRec(); };
@@ -1537,7 +1868,7 @@ $('dim').onclick = () => { if (S.cmenu) { closeChatMenu(); return; } if (!S.mmen
 $('hidBack').onclick = closeHidden;
 $('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
 bindLongPress(); bindPull();
-bindEditor();
+bindEditor(); bindGroups(); bindBrowser();
 $('cMore').onclick = openChatMenu;
 $('chatMenu').onclick = (e) => { const t = e.target.closest('[data-ttl]'); if (t) { setTtl(Number(t.dataset.ttl)); return; } if (e.target.closest('[data-cm="wall"]')) { closeChatMenu(); setTimeout(openWallPicker, 120); } };
 $('wall').onclick = (e) => { if (e.target.closest('#wallX') || e.target.id === 'wall') { closeWall(); return; } const t = e.target.closest('[data-w]'); if (!t) return; const v = t.dataset.w; if (v === 'img') { $('wallIn').click(); return; } setWall(v === 'null' ? null : Number(v)); };
