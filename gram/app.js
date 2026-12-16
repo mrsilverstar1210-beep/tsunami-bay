@@ -55,6 +55,14 @@ function previewHtml(t) {
   return esc(t);
 }
 function chatTitle(c) { return c.alias || c.name; }
+let DRAFTS = {}; try { DRAFTS = JSON.parse(localStorage.getItem('tsg-drafts') || '{}'); } catch (e) { DRAFTS = {}; }
+let draftT = 0;
+function saveDraft() {
+  if (!S.chat) return; const id = S.chat.id; const t = $('txt').value;
+  if (t.trim()) DRAFTS[id] = t.slice(0, 4096); else delete DRAFTS[id];
+  clearTimeout(draftT); draftT = setTimeout(() => { try { localStorage.setItem('tsg-drafts', JSON.stringify(DRAFTS)); } catch (e) { /* quota */ } }, 250);
+}
+function draftHtml(id) { const d = DRAFTS[id]; return d && S.chat?.id !== id ? `<span class="draft">Qoralama:</span> ${esc(d.replace(/\s+/g, ' ').slice(0, 80))}` : ''; }
 function isRemoved(c) { return c.removed_at && new Date(c.last_at) <= new Date(c.removed_at); }
 function isOnline(t) { return t && Date.now() - new Date(t).getTime() < ONLINE_MS; }
 function statusText(p) {
@@ -156,8 +164,14 @@ async function start() {
   show('home'); renderSettings(); renderPushBanner();
   if (S.chats.length) renderChats(); else $('chats').innerHTML = skeletonChats();
   await loadChats();
-  const want = new URLSearchParams(location.search).get('chat');
-  if (want) { history.replaceState(null, '', location.pathname); openChat(want); }
+  const qs = new URLSearchParams(location.search);
+  const want = qs.get('chat'); const go = qs.get('go'); const share = qs.get('share');
+  if (want || go || share || qs.get('src')) history.replaceState(null, '', location.pathname);
+  if (want) openChat(want);
+  else if (go === 'saved') openSaved();
+  else if (go === 'hidden') showReveal();
+  else if (go === 'search') setTimeout(() => $('q').focus(), 300);
+  if (share) openSharePicker();
   subscribe(); heartbeat();
   setInterval(heartbeat, 30000);
   setInterval(() => { renderChats(); chatStatus(); }, 30000);
@@ -200,7 +214,7 @@ function renderChats() {
     const p = { name: chatTitle(c), username: c.username, color: c.color, last_seen: c.i_blocked ? null : c.last_seen };
     const mine = c.last_sender === S.me.id ? '<span style="color:var(--ac)">Siz: </span>' : '';
     const badge = Number(c.unread) ? `<div class="badge">${c.unread}</div>` : (c.pinned ? lic('pin', 'pinmark') : '');
-    const sub = c.i_blocked ? `${lic('block', 'tiny')}Bloklangan` : `${mine}${c.last_text ? previewHtml(c.last_text) : '@' + esc(c.username)}`;
+    const sub = c.i_blocked ? `${lic('block', 'tiny')}Bloklangan` : (draftHtml(c.id) || `${mine}${c.last_text ? previewHtml(c.last_text) : '@' + esc(c.username)}`);
     return `<button class="row" data-chat="${c.id}"><div class="${locked ? 'lockav' : ''}">${avatar(p)}</div><div class="mid"><div class="t1">${esc(chatTitle(c))}<span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
       + `<div class="t2"><i>${sub}</i>${badge}</div></div></button>`;
   };
@@ -257,7 +271,8 @@ async function openChat(id, peer) {
   $('cAv').outerHTML = (isSaved ? savedAvatar(40) : avatar(peer, 'width:40px;height:40px;font-size:16px')).replace('<div class="av', '<div id="cAv" class="av');
   $('cName').textContent = isSaved ? 'Saqlanganlar' : (c ? chatTitle(c) : peer.name);
   $('blockbar').classList.toggle('hide', !c?.i_blocked); $('comp').classList.toggle('hide', !!c?.i_blocked);
-  setReply(null); chatStatus();
+  setReply(null); chatStatus(); closeMsgSearch();
+  $('txt').value = DRAFTS[id] || ''; autoGrow(); updateSendBtn();
   const cached = S.msgCache.get(id);
   if (cached) { S.msgs = cached.slice(); renderMsgs(true); } else $('msgs').innerHTML = skeletonMsgs();
   show('chat');
@@ -276,7 +291,7 @@ async function openChat(id, peer) {
   if (!same || rxChanged) renderMsgs(!same);
   markRead();
 }
-function closeChat() { sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
+function closeChat() { saveDraft(); closeMsgSearch(); sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
 async function markRead() {
   if (!S.chat) return;
   if (!S.msgs.some((m) => m.sender !== S.me.id && !m.read_at)) return;
@@ -414,7 +429,7 @@ function msgCore(m) {
     case 'photo': return `<div class="${cls} media" ${k}><img class="ph" data-path="${path}"${src} alt="" style="aspect-ratio:${mt.w || 4}/${mt.h || 3}">${meta}</div>`;
     case 'video': return `<div class="${cls} media" ${k}><video class="vd" data-path="${path}"${src} playsinline controls preload="metadata"></video>${meta}</div>`;
     case 'square': return `<div class="${cls} sq" ${k}><div class="sqwrap"><video class="sqv" data-path="${path}"${src} playsinline loop muted preload="metadata"></video><span class="dur">${fmtDur(mt.dur)}</span></div>${meta}</div>`;
-    case 'voice': return `<div class="${cls}" ${k}><div class="voice" data-path="${path}" data-dur="${mt.dur || 0}"><button class="pl"><svg width="20" height="20"><use href="#i-play"/></svg></button><div><div class="wave">${waveBars(m.id)}</div><small>${fmtDur(mt.dur)}</small></div></div>${meta}</div>`;
+    case 'voice': return `<div class="${cls}" ${k}><div class="voice" data-path="${path}" data-dur="${mt.dur || 0}"><button class="pl"><svg width="20" height="20"><use href="#i-play"/></svg></button><div><div class="wave">${waveBars(m.id)}</div><small>${fmtDur(mt.dur)}</small></div><button class="spd">${fmtSpd()}</button></div>${meta}</div>`;
     case 'file': return `<div class="${cls}" ${k}><div class="file" data-path="${path}" data-name="${esc(mt.name)}"><div class="fi"><svg width="22" height="22"><use href="#i-doc"/></svg></div><div><div class="fn">${esc(mt.name || 'Fayl')}</div><div class="fs">${fmtSize(mt.size || 0)}</div></div></div>${meta}</div>`;
     default: return `<div class="${cls}" ${k}>${linkify(m.body)}${meta}</div>`;
   }
@@ -503,7 +518,7 @@ function replaceTemp(temp, real) {
 }
 function sendText() {
   const t = $('txt').value.trim(); if (!t) return;
-  $('txt').value = ''; autoGrow(); updateSendBtn();
+  $('txt').value = ''; autoGrow(); updateSendBtn(); saveDraft();
   sendMessage('text', t.slice(0, 4096));
 }
 async function sendFiles(files) {
@@ -589,6 +604,13 @@ function finishRec() {
 /* ---------- playback ---------- */
 function stopAudio() { if (S.audio) { S.audio.el.pause(); setPlayIcon(S.audio.btn, false); S.audio = null; } }
 function setPlayIcon(btn, playing) { btn.innerHTML = `<svg width="20" height="20"><use href="#i-${playing ? 'pause' : 'play'}"/></svg>`; }
+let VSPD = Number(localStorage.getItem('tsg-vspd')) || 1;
+function fmtSpd() { return (VSPD === 1 ? '1' : String(VSPD)) + 'x'; }
+function cycleSpeed() {
+  VSPD = VSPD === 1 ? 1.5 : VSPD === 1.5 ? 2 : 1; try { localStorage.setItem('tsg-vspd', VSPD); } catch (e) { /* ignore */ }
+  document.querySelectorAll('.voice .spd').forEach((b) => { b.textContent = fmtSpd(); b.classList.toggle('on', VSPD !== 1); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); });
+  if (S.audio) S.audio.el.playbackRate = VSPD;
+}
 async function toggleVoice(box) {
   const btn = box.querySelector('.pl');
   if (S.audio?.box === box) { if (S.audio.el.paused) { S.audio.el.play(); setPlayIcon(btn, true); } else { S.audio.el.pause(); setPlayIcon(btn, false); } return; }
@@ -598,6 +620,7 @@ async function toggleVoice(box) {
   const bars = [...box.querySelectorAll('.wave i')];
   el.ontimeupdate = () => { const p = el.currentTime / (el.duration && isFinite(el.duration) ? el.duration : Number(box.dataset.dur) || 1); bars.forEach((b, i) => b.classList.toggle('p', i / bars.length < p)); };
   el.onended = () => { setPlayIcon(btn, false); bars.forEach((b) => b.classList.remove('p')); S.audio = null; };
+  el.playbackRate = VSPD; el.preservesPitch = true;
   S.audio = { el, box, btn }; el.play().catch(() => toast('Ovozni ijro etib bo\'lmadi')); setPlayIcon(btn, true);
 }
 function toggleSquare(v) {
@@ -854,6 +877,86 @@ async function changePin() {
   if (await ensurePin()) toast('PIN-kod yangilandi');
 }
 
+/* share from other apps */
+async function readShared() {
+  const c = await caches.open('tsg-share'); const keys = await c.keys(); const files = []; let text = '';
+  for (const k of keys) {
+    const r = await c.match(k);
+    if (k.url.endsWith('/__text')) text = await r.text();
+    else { const b = await r.blob(); files.push(new File([b], decodeURIComponent(r.headers.get('x-name') || 'fayl'), { type: b.type || r.headers.get('content-type') || '' })); }
+    await c.delete(k);
+  }
+  return { files, text: text.trim() };
+}
+async function openSharePicker() {
+  let sh; try { sh = await readShared(); } catch (e) { sh = { files: [], text: '' }; }
+  if (!sh.files.length && !sh.text) return;
+  S.share = sh;
+  const n = sh.files.length;
+  const all = (p) => sh.files.every((f) => f.type.startsWith(p));
+  const what = n ? `${n} ta ${all('image/') ? 'rasm' : all('video/') ? 'video' : 'fayl'}` : 'Matn';
+  const list = S.chats.filter((c) => c.other !== S.me.id && !isRemoved(c) && !c.hidden && !c.i_blocked).sort((a, b) => new Date(b.last_at) - new Date(a.last_at));
+  const thumbs = sh.files.slice(0, 4).map((f) => f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="">` : `<span>${lic(f.type.startsWith('video/') ? 'video' : 'clip')}</span>`).join('');
+  $('shareBox').innerHTML = `<div class="shhd"><b>Kimga yuborish?</b><button class="ib" id="shX">${lic('x')}</button></div>`
+    + `<div class="shwhat">${thumbs}<em>${esc(what)}${sh.text ? ' · ' + esc(sh.text.slice(0, 60)) : ''}</em></div>`
+    + `<div class="shlist"><button class="row" data-share="saved">${savedAvatar()}<div class="mid"><div class="t1">Saqlanganlar</div></div></button>`
+    + list.map((c) => `<button class="row" data-share="${c.id}">${avatar({ name: chatTitle(c), username: c.username, color: c.color })}<div class="mid"><div class="t1">${esc(chatTitle(c))}</div><div class="t2"><i>@${esc(c.username)}</i></div></div></button>`).join('') + '</div>';
+  $('share').classList.remove('hide');
+}
+function closeShare() { $('share').classList.add('closing'); setTimeout(() => { $('share').classList.add('hide'); $('share').classList.remove('closing'); }, REDUCED ? 0 : 200); S.share = null; }
+async function shareTo(target) {
+  const sh = S.share; if (!sh) return; closeShare();
+  if (target === 'saved') await openSaved(); else await openChat(target);
+  if (!S.chat) return;
+  if (sh.files.length) await sendFiles(sh.files);
+  if (sh.text) sendMessage('text', sh.text.slice(0, 4096));
+  toast('Yuborildi');
+}
+
+/* in-chat search */
+let msT = 0; let msRes = []; let msIdx = -1;
+function openMsgSearch() {
+  if (!S.chat) return;
+  $('chat').classList.add('searching'); $('msq').value = ''; $('msRes').innerHTML = ''; $('msCnt').textContent = '';
+  msRes = []; msIdx = -1; setTimeout(() => $('msq').focus(), 60);
+}
+function closeMsgSearch() {
+  $('chat').classList.remove('searching'); $('msRes').classList.add('hide'); msRes = []; clearTimeout(msT);
+  $('msgs').querySelectorAll('.m.hit').forEach((x) => x.classList.remove('hit'));
+}
+function hl(text, q) {
+  const t = String(text || ''); const i = t.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return esc(t.slice(0, 90));
+  const s = Math.max(0, i - 30); return (s ? '…' : '') + esc(t.slice(s, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length, i + q.length + 60));
+}
+async function runMsgSearch() {
+  const q = $('msq').value.trim(); const box = $('msRes');
+  if (q.length < 2) { box.classList.add('hide'); $('msCnt').textContent = ''; msRes = []; return; }
+  const chat = S.chat; if (!chat) return;
+  const safe = q.replace(/[%_\\]/g, (c) => '\\' + c);
+  let qq = sb.from('tsg_messages').select('id,sender,body,created_at,kind,meta').eq('chat_id', chat.id).or(`body.ilike.%${safe}%,meta->>name.ilike.%${safe}%`);
+  const c = S.chats.find((x) => x.id === chat.id); if (c?.removed_at) qq = qq.gt('created_at', c.removed_at);
+  const { data, error } = await qq.order('id', { ascending: false }).limit(60);
+  if (S.chat?.id !== chat.id || $('msq').value.trim() !== q) return;
+  if (error) { box.innerHTML = '<div class="msempty">Qidirib bo\'lmadi</div>'; box.classList.remove('hide'); return; }
+  msRes = data || []; msIdx = -1;
+  $('msCnt').textContent = msRes.length ? `${msRes.length}${msRes.length === 60 ? '+' : ''} ta` : '';
+  box.innerHTML = msRes.length ? msRes.map((m, i) => `<button class="msr" data-i="${i}"><b>${esc(m.sender === S.me.id ? 'Siz' : senderName(m))}<span>${listTime(m.created_at)}</span></b><small>${hl(m.kind === 'file' ? m.meta?.name : m.body, q)}</small></button>`).join('')
+    : '<div class="msempty">Hech narsa topilmadi</div>';
+  box.classList.remove('hide');
+}
+async function gotoResult(i) {
+  const m = msRes[i]; if (!m) return; msIdx = i;
+  $('msRes').classList.add('hide'); $('msq').blur();
+  $('msCnt').textContent = `${i + 1} / ${msRes.length}`;
+  if (!$('msgs').querySelector(`[data-k="${m.id}"]`)) {
+    const { data } = await sb.from('tsg_messages').select('*').eq('chat_id', S.chat.id).gte('id', m.id).order('id', { ascending: true }).limit(2000);
+    if (data?.length) { const newer = S.msgs.filter((x) => x.pending); S.msgs = data.concat(newer); renderMsgs(false); }
+  }
+  $('msgs').querySelectorAll('.m.hit').forEach((x) => x.classList.remove('hit'));
+  const el = $('msgs').querySelector(`[data-k="${m.id}"]`); if (el) el.classList.add('hit');
+  gotoMsg(m.id);
+}
+
 /* hidden chats: pull down to reveal */
 let revealT = 0;
 function armReveal() { clearTimeout(revealT); if (S.reveal) revealT = setTimeout(() => { if (!S.chat) hideReveal(); }, 60000); }
@@ -979,7 +1082,7 @@ $('back').onclick = () => history.back();
   });
 })();
 window.addEventListener('popstate', () => { if (S.chat) closeChat(); });
-$('txt').oninput = () => { autoGrow(); updateSendBtn(); if ($('txt').value.trim()) sendTyping(false); };
+$('txt').oninput = () => { autoGrow(); updateSendBtn(); saveDraft(); if ($('txt').value.trim()) sendTyping(false); };
 $('txt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); sendText(); } };
 $('sendBtn').onclick = () => { if ($('txt').value.trim()) sendText(); else startRec(); };
 $('modeBtn').onclick = () => { S.mode = S.mode === 'voice' ? 'square' : 'voice'; updateSendBtn(); toast(S.mode === 'square' ? 'Video xabar rejimi' : 'Ovozli xabar rejimi'); };
@@ -990,6 +1093,7 @@ $('fileIn').onchange = (e) => { sendFiles([...e.target.files]); e.target.value =
 $('msgs').addEventListener('click', (e) => {
   const qq = e.target.closest('.q[data-goto]'); if (qq) { gotoMsg(Number(qq.dataset.goto)); return; }
   const chip = e.target.closest('.chip[data-rx]'); if (chip) { setReaction(msgOf(chip), chip.dataset.rx); return; }
+  if (e.target.closest('.voice .spd')) { cycleSpeed(); return; }
   const v = e.target.closest('.voice'); if (v) { toggleVoice(v); return; }
   const sq = e.target.closest('.sqv'); if (sq) { toggleSquare(sq); return; }
   const f = e.target.closest('.file'); if (f) { openFile(f); return; }
@@ -1096,6 +1200,15 @@ $('dim').onclick = () => { if (!S.mmenu) closeCtx(); };
 $('hidBack').onclick = closeHidden;
 $('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
 bindLongPress(); bindPull();
+$('msBtn').onclick = openMsgSearch; $('msClose').onclick = closeMsgSearch;
+$('msq').oninput = () => { clearTimeout(msT); msT = setTimeout(runMsgSearch, 300); };
+$('msq').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); if (msRes.length) gotoResult(0); } };
+$('msq').onfocus = () => { if (msRes.length) $('msRes').classList.remove('hide'); };
+$('msRes').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) gotoResult(Number(b.dataset.i)); };
+$('msUp').onclick = () => { if (msRes.length) gotoResult(Math.min(msRes.length - 1, msIdx + 1)); };
+$('msDown').onclick = () => { if (msRes.length) gotoResult(Math.max(0, msIdx - 1)); };
+$('share').onclick = (e) => { if (e.target.closest('#shX') || e.target.id === 'share') { closeShare(); return; } const r = e.target.closest('[data-share]'); if (r) shareTo(r.dataset.share); };
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.share) openSharePicker(); });
 (function secretOpen() {
   let t = 0; const els = [document.querySelector('#home .brand'), document.querySelector('#home .bigttl')];
   els.forEach((el) => {
