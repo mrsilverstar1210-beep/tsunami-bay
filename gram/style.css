@@ -251,3 +251,24 @@ body.hidmode #tabChats{animation:none}
 .sheet .it .lic,.sheet button .lic{color:var(--ac);margin-right:10px;vertical-align:-4px}
 @media (prefers-reduced-motion:reduce){.cmenu,.cmenu button,.liftrow,.row.rowout{transition:none}.modal,.dlg,.pinpad{animation:none}}
 .tk{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+/* pull-to-reveal hidden chats */
+.pullz{height:0;opacity:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:var(--mu);font-size:13.5px}
+.pring{--p:0%;width:56px;height:56px;border-radius:50%;flex:none;background:conic-gradient(var(--ac) 0 var(--p),color-mix(in srgb,var(--ac) 16%,transparent) 0);display:grid;place-items:center;transition:transform .2s cubic-bezier(.2,1.4,.4,1)}
+.pring>div{width:47px;height:47px;border-radius:50%;background:var(--bg);display:grid;place-items:center;color:var(--ac)}
+.pring .lic{width:24px;height:24px}
+.pring.full{transform:scale(1.12)}
+.pring.full>div{background:var(--ac);color:var(--acf)}
+.hidsec{overflow:hidden;margin:2px 0 6px;background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 11%,transparent),color-mix(in srgb,var(--ac) 3%,transparent));border-top:1px solid color-mix(in srgb,var(--ac) 35%,transparent);border-bottom:1px solid color-mix(in srgb,var(--ac) 35%,transparent)}
+.hidsec.opening{animation:hidopen .42s cubic-bezier(.2,.9,.3,1)}
+.hidsec.opening .row{animation:hidrow .4s cubic-bezier(.2,.9,.3,1) backwards}
+.hidsec.opening .row:nth-child(3){animation-delay:.05s}.hidsec.opening .row:nth-child(4){animation-delay:.1s}.hidsec.opening .row:nth-child(5){animation-delay:.15s}
+.hidsec.closing{transition:height .28s ease,opacity .25s ease;opacity:0}
+@keyframes hidopen{from{max-height:0;opacity:0}to{max-height:600px;opacity:1}}
+@keyframes hidrow{from{opacity:0;transform:translateY(-10px)}}
+.hidhd{display:flex;align-items:center;gap:8px;padding:9px 16px 3px;color:var(--ac);font-size:13px;font-weight:700;letter-spacing:.5px}
+.hidhd .lic{width:16px;height:16px}
+.hidx{margin-left:auto;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);padding:4px 12px;border-radius:12px;display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700}
+.hidx .lic{width:14px;height:14px}
+.hidempty{color:var(--mu);font-size:13.5px;padding:10px 16px 12px}
+.lockav{position:relative;flex:none}
+.lockav::after{content:'';position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233ec28f' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/12px no-repeat}

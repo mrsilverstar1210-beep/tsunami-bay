@@ -42,6 +42,8 @@ try{const t=JSON.parse(localStorage.getItem('tsg-theme')||'{}');document.documen
   <symbol id="l-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="l-ticks" viewBox="0 0 24 24"><path d="M2 12.5l4.5 4.5L16 7.5"/><path d="M11 16l1 1 9.5-9.5"/></symbol>
   <symbol id="l-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="l-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></symbol>
+  <symbol id="l-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="l-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
   <symbol id="l-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.6 6.5a1.2 1.2 0 0 1 0 1c-.4.9-1.2 2.1-2.3 3.2"/><path d="M6.6 6.6C4.6 8 3.2 10 2.4 11.5a1.2 1.2 0 0 0 0 1C3.4 14.8 7 19 12 19c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
   <symbol id="l-eye" viewBox="0 0 24 24"><path d="M2.4 12.5a1.2 1.2 0 0 1 0-1C3.4 9.2 7 5 12 5s8.6 4.2 9.6 6.5a1.2 1.2 0 0 1 0 1C20.6 14.8 17 19 12 19s-8.6-4.2-9.6-6.5z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -91,6 +93,7 @@ try{const t=JSON.parse(localStorage.getItem('tsg-theme')||'{}');document.documen
   <div class="top"><div class="brand"><img class="e" src="icons/emblem.png" alt=""><img class="w" src="icons/wordmark.png" alt="TSUNAMI"><b>GRAM</b></div></div>
   <div id="hidBar" class="hidbar hide"><button class="ib" id="hidBack"><svg class="lic"><use href="#l-back"/></svg></button><b>Yashirin chatlar</b><svg class="lic" style="color:var(--mu)"><use href="#l-lock"/></svg></div>
   <div id="tabChats" class="list">
+    <div id="pullz" class="pullz"><div class="pring" id="pring"><div><svg class="lic"><use href="#l-lock"/></svg></div></div><span id="ptxt">Yashirin chatlar uchun torting</span></div>
     <label class="srch"><svg width="18" height="18"><use href="#i-search"/></svg><input id="q" placeholder="Qidirish yoki @foydalanuvchi" autocapitalize="off" autocorrect="off"></label>
     <div id="pushBanner" class="pushb hide"><div class="ic" style="background:#e8743b"><svg><use href="#i-bell"/></svg></div><div class="pt"><b>Bildirishnomalarni yoqing</b><small>Yangi xabar kelganda telefoningiz xabar beradi</small></div><button class="pbtn" id="pushOn">Yoqish</button><button class="ib" id="pushX"><svg><use href="#i-x"/></svg></button></div>
     <div id="found"></div>

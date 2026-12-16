@@ -18,7 +18,7 @@ const THEME_BG = { green: ['#08130f', '#eef4f1'], gold: ['#0b0b0c', '#f7f2e8'], 
 
 const S = {
   me: null, chats: [], chat: null, msgs: [], urls: new Map(), mode: 'voice', isSignUp: false,
-  rec: null, audio: null, listTimer: 0, msgCache: new Map(), hiddenMode: false, hiddenUnlocked: false, theme: loadTheme(), hideText: localStorage.getItem('tsg-hide') === '1', pushOn: false,
+  rec: null, audio: null, listTimer: 0, msgCache: new Map(), hiddenMode: false, hiddenUnlocked: false, reveal: false, theme: loadTheme(), hideText: localStorage.getItem('tsg-hide') === '1', pushOn: false,
 };
 
 /* ---------- helpers ---------- */
@@ -81,7 +81,7 @@ function openChatScreen() {
   void c.offsetWidth;
   c.classList.add('in'); $('home').classList.add('behind');
 }
-function closeChatScreen() {
+function closeChatScreen() { if (S.reveal) setTimeout(armReveal, 0);
   const c = $('chat'); c.style.transform = ''; c.style.transition = '';
   c.classList.remove('in'); $('home').classList.remove('behind'); $('home').style.transform = '';
   clearTimeout(c.t); c.t = setTimeout(() => { c.classList.add('hide'); }, REDUCED ? 0 : SLIDE_MS);
@@ -184,11 +184,29 @@ function renderChats() {
     .sort((a, b) => (b.pinned - a.pinned) || (new Date(b.last_at) - new Date(a.last_at)));
   const savedRow = S.hiddenMode ? '' : `<button class="row" data-saved="1">${savedAvatar()}<div class="mid"><div class="t1">Saqlanganlar<span>${saved?.last_text ? listTime(saved.last_at) : ''}</span></div>`
     + `<div class="t2"><i>${saved?.last_text ? previewHtml(saved.last_text) : 'Muhim xabar, rasm va fayllaringiz uchun'}</i></div></div></button>`;
-  if (!list.length) {
+  if (!list.length && !(S.reveal && !S.hiddenMode)) {
     box.innerHTML = savedRow + (S.hiddenMode ? '<div class="empty">Yashirin chatlar yo\'q.<br>Chatni bosib turib "Yashirish"ni tanlang.</div>'
       : '<div class="empty">Hali chatlar yo\'q.<br>Yuqoridagi qidiruvga do\'stingizning foydalanuvchi nomini yozing.</div>');
     return;
   }
+  const rowHtml = (c, locked) => {
+    const p = { name: chatTitle(c), username: c.username, color: c.color, last_seen: c.i_blocked ? null : c.last_seen };
+    const mine = c.last_sender === S.me.id ? '<span style="color:var(--ac)">Siz: </span>' : '';
+    const badge = Number(c.unread) ? `<div class="badge">${c.unread}</div>` : (c.pinned ? lic('pin', 'pinmark') : '');
+    const sub = c.i_blocked ? `${lic('block', 'tiny')}Bloklangan` : `${mine}${c.last_text ? previewHtml(c.last_text) : '@' + esc(c.username)}`;
+    return `<button class="row" data-chat="${c.id}"><div class="${locked ? 'lockav' : ''}">${avatar(p)}</div><div class="mid"><div class="t1">${esc(chatTitle(c))}<span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
+      + `<div class="t2"><i>${sub}</i>${badge}</div></div></button>`;
+  };
+  let hidSec = '';
+  if (S.reveal && !S.hiddenMode) {
+    const hl = visible.filter((c) => c.hidden).sort((a, b) => new Date(b.last_at) - new Date(a.last_at));
+    hidSec = `<div class="hidsec${S.revealAnim ? ' opening' : ''}" id="hidSec"><div class="hidhd">${lic('unlock')}YASHIRIN · ${hl.length}<button class="hidx" id="hidClose">${lic('x')}Yopish</button></div>`
+      + (hl.length ? hl.map((c) => rowHtml(c, true)).join('') : '<div class="hidempty">Yashirin chat yo\'q. Chatni bosib turib "Yashirish"ni tanlang.</div>') + '</div>';
+    S.revealAnim = false;
+  }
+  if (!list.length && !hidSec) { /* handled below */ }
+  box.innerHTML = hidSec + savedRow + list.map((c) => rowHtml(c, false)).join('');
+  return;
   box.innerHTML = savedRow + list.map((c) => {
     const p = { name: chatTitle(c), username: c.username, color: c.color, last_seen: c.i_blocked ? null : c.last_seen };
     const mine = c.last_sender === S.me.id ? '<span style="color:var(--ac)">Siz: </span>' : '';
@@ -717,6 +735,52 @@ async function changePin() {
   if (await ensurePin()) toast('PIN-kod yangilandi');
 }
 
+/* hidden chats: pull down to reveal */
+let revealT = 0;
+function armReveal() { clearTimeout(revealT); if (S.reveal) revealT = setTimeout(() => { if (!S.chat) hideReveal(); }, 60000); }
+async function showReveal() {
+  if (!(await unlockHidden())) return;
+  S.reveal = true; S.revealAnim = !REDUCED; navigator.vibrate?.(15); renderChats(); armReveal();
+}
+function hideReveal() {
+  if (!S.reveal) return; clearTimeout(revealT);
+  const sec = $('hidSec');
+  const done = () => { S.reveal = false; S.hiddenUnlocked = false; renderChats(); };
+  if (!sec || REDUCED) { done(); return; }
+  sec.style.height = sec.offsetHeight + 'px'; void sec.offsetHeight; sec.classList.add('closing'); sec.style.height = '0px';
+  setTimeout(done, 300);
+}
+function bindPull() {
+  const el = $('tabChats'); const pz = $('pullz'); const ring = $('pring'); const txt = $('ptxt');
+  const NEED = 110; let y0 = null; let h = 0; let upY = null;
+  el.addEventListener('touchstart', (e) => {
+    if (S.hiddenMode || S.ctx) return;
+    upY = S.reveal && e.target.closest('#hidSec') ? e.touches[0].clientY : null;
+    y0 = el.scrollTop <= 0 ? e.touches[0].clientY : null; h = 0; pz.style.transition = 'none';
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    const y = e.touches[0].clientY;
+    if (upY !== null && upY - y > 70) { upY = null; y0 = null; hideReveal(); return; }
+    if (y0 === null || S.reveal) return;
+    const dy = y - y0; if (dy <= 0 || el.scrollTop > 0) { h = 0; pz.style.height = '0px'; return; }
+    h = Math.min(170, dy * 0.55); pz.style.height = h + 'px';
+    const pr = Math.min(1, h / NEED);
+    ring.style.setProperty('--p', (pr * 100).toFixed(1) + '%'); ring.classList.toggle('full', pr >= 1);
+    pz.style.opacity = Math.min(1, h / 50);
+    if (pr >= 1 && !pz.dataset.full) { pz.dataset.full = '1'; navigator.vibrate?.(10); txt.textContent = 'Qo\'yib yuboring'; }
+    if (pr < 1 && pz.dataset.full) { delete pz.dataset.full; txt.textContent = 'Yashirin chatlar uchun torting'; }
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return; y0 = null;
+    const go = h >= NEED; pz.style.transition = 'height .3s cubic-bezier(.2,.9,.3,1), opacity .2s'; pz.style.height = '0px'; pz.style.opacity = 0;
+    delete pz.dataset.full; ring.classList.remove('full'); txt.textContent = 'Yashirin chatlar uchun torting';
+    if (go) setTimeout(showReveal, 120);
+  };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+  el.addEventListener('click', (e) => { if (S.reveal) armReveal(); if (e.target.closest('#hidClose')) { e.stopPropagation(); hideReveal(); } }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { S.reveal = false; S.hiddenUnlocked = false; clearTimeout(revealT); renderChats(); } });
+}
+
 /* ---------- settings ---------- */
 function renderSettings() {
   const t = S.theme; const dark = t.m === 'dark';
@@ -830,7 +894,7 @@ $('cmenu').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) ctx
 $('dim').onclick = () => closeCtx();
 $('hidBack').onclick = closeHidden;
 $('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
-bindLongPress();
+bindLongPress(); bindPull();
 (function secretOpen() {
   let t = 0; const els = [document.querySelector('#home .brand'), document.querySelector('#home .bigttl')];
   els.forEach((el) => {
