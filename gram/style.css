@@ -140,3 +140,114 @@ input,textarea{font:inherit;color:var(--tx)}
 .pushb .pt{flex:1;min-width:0}.pushb b{display:block;font-size:15px}.pushb small{color:var(--mu);font-size:13px}
 .pbtn{background:var(--ac);color:var(--acf);border-radius:10px;padding:7px 12px;font-weight:600;font-size:14px;flex:none}
 .pushb .ib{width:30px;height:30px;color:var(--mu)}.pushb .ib svg{width:18px;height:18px}
+.av.saved{background:linear-gradient(135deg,var(--ac),var(--own));color:#fff}
+.fwd{font-size:12.5px;color:var(--ac);font-weight:600;margin-bottom:3px}
+.m.me .fwd{color:inherit;opacity:.85}
+.m.media .fwd,.m.sq .fwd{padding:2px 6px 4px}
+.sheet{position:fixed;inset:0;background:#0007;z-index:25;display:flex;align-items:flex-end}
+.sheetIn{width:100%;background:var(--pn);border-radius:18px 18px 0 0;padding:8px 10px calc(12px + var(--safe-b));display:flex;flex-direction:column}
+.sheetIn button{padding:15px;font-size:17px;text-align:left;border-bottom:1px solid var(--ln)}
+.sheetIn button.cancel{text-align:center;color:var(--mu);border:0}
+/* ---------- harakatlar (animatsiya) ---------- */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--ease-in:cubic-bezier(.4,0,1,1)}
+html,body,.top,.comp,.tb,.card,.srch,.m,.inp,.pushb{transition:background-color .25s ease,border-color .25s ease,color .25s ease}
+#home{transition:transform .3s var(--ease),filter .3s var(--ease);will-change:transform}
+#home.behind{transform:translateX(-22%);filter:brightness(.82)}
+#chat{z-index:3;transform:translateX(100%);transition:transform .3s var(--ease);box-shadow:-8px 0 24px #0005;will-change:transform}
+#chat.in{transform:none}
+.fadein{animation:fadeIn .22s var(--ease)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.m.pop{animation:pop .24s var(--ease)}
+.m.me.pop{transform-origin:100% 100%}.m.pop:not(.me){transform-origin:0 100%}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+.row,.it,.tc,.chip,.sizes button{transition:background-color .15s,transform .12s var(--ease)}
+.row:active{transform:scale(.985)}
+.ib,.send,.btn,.pbtn,.tb button,.mic{transition:transform .12s var(--ease),opacity .15s,background-color .2s}
+.ib:active,.send:active,.btn:active,.pbtn:active,.tb button:active{transform:scale(.9)}
+.send.morph svg{animation:morph .22s var(--ease)}
+@keyframes morph{from{transform:scale(.3) rotate(-60deg);opacity:0}to{transform:none;opacity:1}}
+.sw::after{transition:left .2s var(--ease)}.sw{transition:background-color .2s}
+.sheet{animation:fadeBg .2s ease}.sheet .sheetIn{animation:sheetUp .26s var(--ease)}
+.sheet.closing{animation:fadeBgOut .2s ease forwards}.sheet.closing .sheetIn{animation:sheetDown .2s var(--ease-in) forwards}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sheetDown{to{transform:translateY(100%)}}
+@keyframes fadeBg{from{background:#0000}}
+@keyframes fadeBgOut{to{background:#0000}}
+.rec{animation:fadeBg .2s ease}.rec>*{animation:recIn .26s var(--ease)}
+.rec.closing{animation:fadeBgOut .18s ease forwards}.rec.closing>*{animation:recOut .18s var(--ease-in) forwards}
+@keyframes recIn{from{transform:scale(.85);opacity:0}}
+@keyframes recOut{to{transform:scale(.85);opacity:0}}
+.rec .mic{position:relative}
+.rec .mic::before,.rec .mic::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ac);opacity:.35;animation:pulse 1.6s ease-out infinite;z-index:-1}
+.rec .mic::after{animation-delay:.8s}
+@keyframes pulse{to{transform:scale(1.7);opacity:0}}
+#viewer{animation:fadeBg .2s ease}#viewer img,#viewer video{animation:zoomIn .24s var(--ease)}
+#viewer.closing{animation:fadeBgOut .18s ease forwards}#viewer.closing img{animation:recOut .18s var(--ease-in) forwards}
+@keyframes zoomIn{from{transform:scale(.9);opacity:0}}
+#toast{transition:opacity .2s,transform .25s var(--ease);transform:translateX(-50%) translateY(14px)}
+#toast.show{transform:translateX(-50%)}
+.comp textarea{transition:height .12s ease,border-color .2s}
+.m img.ph,.m video.vd,.sqv{animation:fadeIn .3s ease}
+/* yuklanish skeleti */
+.skel,.skl{background:linear-gradient(90deg,var(--pn) 20%,var(--ln) 50%,var(--pn) 80%);background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+.m.skel{height:38px;border:0}
+.skl{height:12px;border-radius:6px}
+.skelrow .mid{border-color:transparent}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+input::placeholder,textarea::placeholder{color:var(--mu);opacity:1}
+/* ---- line icons + chat management ---- */
+.lic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lic.tiny{width:15px;height:15px;vertical-align:-3px;margin-right:4px;opacity:.85}
+.lic.pinmark{width:16px;height:16px;color:var(--mu);transform:rotate(35deg)}
+.ic .lic{color:#fff}
+.row.press{transform:scale(.975);transition:transform .2s ease}
+.cdim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,0);backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);transition:background .22s ease,backdrop-filter .22s ease}
+.cdim.on{background:rgba(0,0,0,.38);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.liftrow{position:fixed;z-index:61;margin:0;border-radius:16px;background:var(--pn);box-shadow:0 0 0 rgba(0,0,0,0);transition:transform .26s cubic-bezier(.2,.9,.3,1.2),box-shadow .26s ease;pointer-events:none}
+.liftrow.up{transform:scale(1.03) translateY(-2px);box-shadow:0 14px 40px rgba(0,0,0,.35)}
+.cmenu{position:fixed;z-index:62;min-width:236px;padding:6px;border-radius:16px;background:var(--pn);border:1px solid var(--ln);box-shadow:0 18px 50px rgba(0,0,0,.38);transform-origin:100% var(--oy,0%);transform:scale(.6);opacity:0;transition:transform .3s cubic-bezier(.2,1.1,.3,1.15),opacity .18s ease}
+.cmenu.on{transform:scale(1);opacity:1}
+.cmenu.closing{transition:transform .18s ease,opacity .16s ease}
+.cmenu button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:11px;font-size:15.5px;color:var(--tx);text-align:left;opacity:0;transform:translateY(-4px);transition:opacity .2s ease,transform .25s ease,background .15s}
+.cmenu.on button{opacity:1;transform:none}
+.cmenu button .lic{color:var(--ac)}
+.cmenu button:active{background:var(--ln)}
+.cmenu button.danger,.cmenu button.danger .lic{color:#ef6b6b}
+.cmenu button.danger{border-top:1px solid var(--ln);border-radius:0 0 11px 11px;margin-top:2px}
+.row.rowout{transform:translateX(-105%);opacity:0;transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .26s ease}
+.row.rowcollapse{height:0!important;padding-top:0;padding-bottom:0;margin:0;transition:height .24s ease,padding .24s ease}
+.modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(0,0,0,.45);animation:fdin .18s ease;padding:24px}
+.modal.closing{animation:fdout .18s ease forwards}
+.dlg{width:100%;max-width:360px;background:var(--pn);border:1px solid var(--ln);border-radius:20px;padding:20px;animation:dlgin .28s cubic-bezier(.2,1.1,.3,1.1)}
+.modal.closing .dlg{animation:dlgout .18s ease forwards}
+.dlg h3{font-size:18px;margin:0 0 6px}.dlg p{color:var(--mu);font-size:14px;line-height:1.45;margin:0 0 14px}
+.dlg .acts{display:flex;gap:10px;margin-top:14px}.dlg .acts button{flex:1;margin:0;height:46px;font-size:16px}
+.dlg .ghost{background:var(--ln);color:var(--tx);border-radius:14px;font-weight:600}
+.dangerbtn{background:#d9534f!important;color:#fff!important}
+@keyframes fdin{from{opacity:0}}@keyframes fdout{to{opacity:0}}
+@keyframes dlgin{from{transform:scale(.9);opacity:0}}@keyframes dlgout{to{transform:scale(.94);opacity:0}}
+.pinpad{position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 70px) 24px 30px;animation:pinin .26s ease}
+.pinpad.closing{animation:pinout .2s ease forwards}
+@keyframes pinin{from{opacity:0;transform:translateY(24px)}}@keyframes pinout{to{opacity:0;transform:translateY(24px)}}
+.pinpad .pclose{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 12px)}
+.plock{width:46px;height:46px;color:var(--ac);stroke-width:1.5}
+.ptitle{font-size:21px;font-weight:700;margin-top:16px}.psub{color:var(--mu);margin-top:6px;font-size:14.5px}
+.pdots{display:flex;gap:18px;margin:30px 0 36px}
+.pdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--mu);transition:all .15s ease}
+.pdots i.f{background:var(--ac);border-color:var(--ac);transform:scale(1.15)}
+.pinpad.shake .pdots{animation:shk .4s}
+@keyframes shk{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+.ppad{display:grid;grid-template-columns:repeat(3,76px);gap:16px 26px}
+.ppad button{width:76px;height:76px;border-radius:50%;background:var(--pn);border:1px solid var(--ln);font-size:28px;font-weight:500;color:var(--tx);display:grid;place-items:center;transition:transform .1s}
+.ppad button:active{transform:scale(.9);background:var(--ln)}
+.ppad button .lic{width:26px;height:26px}
+.hidbar{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:17px}
+.hidbar b{flex:1}
+body.hidmode #tabChats{animation:none}
+.blockbar{padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);background:var(--pn);border-top:1px solid var(--ln);text-align:center}
+.blockbar small{display:block;color:var(--mu);font-size:13px;margin-bottom:8px}
+.blockbar .btn{height:44px;margin:0;font-size:15.5px}
+.sheet .it .lic,.sheet button .lic{color:var(--ac);margin-right:10px;vertical-align:-4px}
+@media (prefers-reduced-motion:reduce){.cmenu,.cmenu button,.liftrow,.row.rowout{transition:none}.modal,.dlg,.pinpad{animation:none}}
+.tk{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}

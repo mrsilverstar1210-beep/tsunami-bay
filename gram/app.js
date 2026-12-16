@@ -8,16 +8,17 @@ const COLORS = ['#e8743b', '#3e9b62', '#5b4bd6', '#2a74c4', '#c9435a', '#d9a62e'
 const ONLINE_MS = 75000;
 const MAX_REC_S = 60;
 const PALETTES = [
-  { id: 'green', name: 'Botqoq yashil', dark: ['#0a1712', '#132620', '#1f6b4f'], light: ['#cfe3d8', '#ffffff', '#2a9d6c'] },
-  { id: 'gold', name: 'Tun va oltin', dark: ['#0e0e10', '#1b1b1e', '#a8822f'], light: ['#e8dcc0', '#ffffff', '#b8892a'] },
-  { id: 'ocean', name: 'Okean', dark: ['#0b1424', '#18243a', '#3f8fe0'], light: ['#c9dbee', '#ffffff', '#2f7fd0'] },
-  { id: 'silver', name: 'Kumush', dark: ['#141518', '#24272c', '#5a6270'], light: ['#d9dde3', '#ffffff', '#b9c1cc'] },
+  { id: 'green', name: 'Tabiat', dark: ['#0a1712', '#132620', '#1f6b4f'], light: ['#cfe3d8', '#ffffff', '#2a9d6c'] },
+  { id: 'gold', name: 'Lyuks', dark: ['#0b0b0c', '#161411', '#c9a24a'], light: ['#f3ecdd', '#ffffff', '#c9a24a'] },
+  { id: 'ocean', name: 'Shisha', dark: ['#0b2550', '#ffffff2a', '#5a8cff'], light: ['#cfe0ff', '#ffffffb0', '#5a8cff'] },
+  { id: 'silver', name: 'Minimal', dark: ['#121316', '#121316', '#2c2f35'], light: ['#ffffff', '#ffffff', '#eeeef0'] },
+  { id: 'neon', name: 'Neon', dark: ['#06060b', '#11111d', '#ff2bd6'], light: ['#06060b', '#11111d', '#ff2bd6'] },
 ];
-const THEME_BG = { green: ['#08130f', '#eef4f1'], gold: ['#0c0c0e', '#f6f2ea'], ocean: ['#0b1220', '#eef3f9'], silver: ['#121316', '#eef0f2'] };
+const THEME_BG = { green: ['#08130f', '#eef4f1'], gold: ['#0b0b0c', '#f7f2e8'], ocean: ['#061427', '#e9f1ff'], silver: ['#121316', '#f7f7f8'], neon: ['#06060b', '#06060b'] };
 
 const S = {
   me: null, chats: [], chat: null, msgs: [], urls: new Map(), mode: 'voice', isSignUp: false,
-  rec: null, audio: null, listTimer: 0, theme: loadTheme(), hideText: localStorage.getItem('tsg-hide') === '1', pushOn: false,
+  rec: null, audio: null, listTimer: 0, msgCache: new Map(), hiddenMode: false, hiddenUnlocked: false, theme: loadTheme(), hideText: localStorage.getItem('tsg-hide') === '1', pushOn: false,
 };
 
 /* ---------- helpers ---------- */
@@ -43,6 +44,18 @@ function avatar(p, extra = '') {
   const on = isOnline(p.last_seen) ? ' on' : '';
   return `<div class="av${on}" style="background:${COLORS[(p.color || 0) % COLORS.length]};${extra}">${letter}</div>`;
 }
+function savedAvatar(size = 52) {
+  return `<div class="av saved" style="width:${size}px;height:${size}px"><svg width="${Math.round(size * 0.46)}" height="${Math.round(size * 0.46)}"><use href="#i-bookmark"/></svg></div>`;
+}
+function lic(id, cls = '') { return `<svg class="lic ${cls}"><use href="#l-${id}"/></svg>`; }
+const PREVIEW_ICONS = [['🖼 ', 'image'], ['🎬 ', 'video'], ['⏺ ', 'round'], ['🎤 ', 'mic'], ['📎 ', 'clip']];
+function previewHtml(t) {
+  t = String(t ?? '');
+  for (const [pre, ic] of PREVIEW_ICONS) if (t.startsWith(pre)) return `${lic(ic, 'tiny')}${esc(t.slice(pre.length))}`;
+  return esc(t);
+}
+function chatTitle(c) { return c.alias || c.name; }
+function isRemoved(c) { return c.removed_at && new Date(c.last_at) <= new Date(c.removed_at); }
 function isOnline(t) { return t && Date.now() - new Date(t).getTime() < ONLINE_MS; }
 function statusText(p) {
   if (isOnline(p.last_seen)) return '<span class="on">onlayn</span>';
@@ -53,7 +66,26 @@ function statusText(p) {
 }
 function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 function fmtDur(s) { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-function show(id) { ['auth', 'home', 'chat'].forEach((x) => $(x).classList.toggle('hide', x !== id)); }
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SLIDE_MS = 300;
+function show(id) {
+  if (id === 'chat') { openChatScreen(); return; }
+  if (id === 'home' && !$('chat').classList.contains('hide')) { closeChatScreen(); return; }
+  ['auth', 'home', 'chat'].forEach((x) => $(x).classList.toggle('hide', x !== id));
+  $(id).classList.remove('fadein'); void $(id).offsetWidth; $(id).classList.add('fadein');
+}
+function openChatScreen() {
+  const c = $('chat'); clearTimeout(c.t);
+  c.classList.remove('hide', 'in'); c.style.transform = '';
+  $('home').classList.remove('hide');
+  void c.offsetWidth;
+  c.classList.add('in'); $('home').classList.add('behind');
+}
+function closeChatScreen() {
+  const c = $('chat'); c.style.transform = ''; c.style.transition = '';
+  c.classList.remove('in'); $('home').classList.remove('behind'); $('home').style.transform = '';
+  clearTimeout(c.t); c.t = setTimeout(() => { c.classList.add('hide'); }, REDUCED ? 0 : SLIDE_MS);
+}
 
 /* ---------- theme ---------- */
 function loadTheme() {
@@ -113,13 +145,15 @@ async function start() {
   if (error || !me) { await sb.auth.signOut(); show('auth'); return; }
   S.me = me;
   S.pushOn = (await pushState().catch(() => ({ on: false }))).on;
+  try { S.chats = JSON.parse(localStorage.getItem('tsg-chats') || '[]'); } catch (e) { S.chats = []; }
   show('home'); renderSettings(); renderPushBanner();
+  if (S.chats.length) renderChats(); else $('chats').innerHTML = skeletonChats();
   await loadChats();
   const want = new URLSearchParams(location.search).get('chat');
   if (want) { history.replaceState(null, '', location.pathname); openChat(want); }
   subscribe(); heartbeat();
   setInterval(heartbeat, 30000);
-  setInterval(() => { renderChats(); if (S.chat) $('cStat').innerHTML = statusText(S.chat.peer); }, 30000);
+  setInterval(() => { renderChats(); if (S.chat && !S.chat.isSaved) $('cStat').innerHTML = statusText(S.chat.peer); }, 30000);
 }
 async function heartbeat() {
   if (!S.me || document.hidden) return;
@@ -127,23 +161,41 @@ async function heartbeat() {
 }
 
 /* ---------- chat list ---------- */
+function skeletonChats() {
+  return Array.from({ length: 7 }, () => '<div class="row skelrow"><div class="av skel"></div><div class="mid"><div class="skl" style="width:45%"></div><div class="skl" style="width:75%;margin-top:8px"></div></div></div>').join('');
+}
 async function loadChats() {
   const { data, error } = await sb.rpc('tsg_chat_list');
   if (error) { toast('Chatlarni yuklab bo\'lmadi'); return; }
   S.chats = data || []; renderChats();
+  try { localStorage.setItem('tsg-chats', JSON.stringify(S.chats.slice(0, 60))); } catch (e) { /* quota */ }
 }
 function scheduleListReload() { clearTimeout(S.listTimer); S.listTimer = setTimeout(loadChats, 300); }
 function renderChats() {
   const box = $('chats');
-  const unread = S.chats.reduce((n, c) => n + Number(c.unread || 0), 0);
+  const visible = S.chats.filter((c) => c.other !== S.me.id && !isRemoved(c));
+  const unread = visible.filter((c) => !c.hidden).reduce((n, c) => n + Number(c.unread || 0), 0);
   document.title = unread ? `(${unread}) TsunamiGram` : 'TsunamiGram';
-  if (!S.chats.length) { box.innerHTML = '<div class="empty">Hali chatlar yo\'q.<br>Yuqoridagi qidiruvga do\'stingizning foydalanuvchi nomini yozing.</div>'; return; }
-  box.innerHTML = S.chats.map((c) => {
-    const p = { name: c.name, username: c.username, color: c.color, last_seen: c.last_seen };
+  $('hidBar').classList.toggle('hide', !S.hiddenMode);
+  document.body.classList.toggle('hidmode', S.hiddenMode);
+  const saved = S.chats.find((c) => c.other === S.me.id);
+  S.savedId = saved?.id || S.savedId;
+  const list = visible.filter((c) => !!c.hidden === S.hiddenMode)
+    .sort((a, b) => (b.pinned - a.pinned) || (new Date(b.last_at) - new Date(a.last_at)));
+  const savedRow = S.hiddenMode ? '' : `<button class="row" data-saved="1">${savedAvatar()}<div class="mid"><div class="t1">Saqlanganlar<span>${saved?.last_text ? listTime(saved.last_at) : ''}</span></div>`
+    + `<div class="t2"><i>${saved?.last_text ? previewHtml(saved.last_text) : 'Muhim xabar, rasm va fayllaringiz uchun'}</i></div></div></button>`;
+  if (!list.length) {
+    box.innerHTML = savedRow + (S.hiddenMode ? '<div class="empty">Yashirin chatlar yo\'q.<br>Chatni bosib turib "Yashirish"ni tanlang.</div>'
+      : '<div class="empty">Hali chatlar yo\'q.<br>Yuqoridagi qidiruvga do\'stingizning foydalanuvchi nomini yozing.</div>');
+    return;
+  }
+  box.innerHTML = savedRow + list.map((c) => {
+    const p = { name: chatTitle(c), username: c.username, color: c.color, last_seen: c.i_blocked ? null : c.last_seen };
     const mine = c.last_sender === S.me.id ? '<span style="color:var(--ac)">Siz: </span>' : '';
-    const badge = Number(c.unread) ? `<div class="badge">${c.unread}</div>` : '';
-    return `<button class="row" data-chat="${c.id}">${avatar(p)}<div class="mid"><div class="t1">${esc(c.name)}<span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
-      + `<div class="t2"><i>${mine}${esc(c.last_text || '@' + c.username)}</i>${badge}</div></div></button>`;
+    const badge = Number(c.unread) ? `<div class="badge">${c.unread}</div>` : (c.pinned ? lic('pin', 'pinmark') : '');
+    const sub = c.i_blocked ? `${lic('block', 'tiny')}Bloklangan` : `${mine}${c.last_text ? previewHtml(c.last_text) : '@' + esc(c.username)}`;
+    return `<button class="row" data-chat="${c.id}">${avatar(p)}<div class="mid"><div class="t1">${esc(chatTitle(c))}<span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
+      + `<div class="t2"><i>${sub}</i>${badge}</div></div></button>`;
   }).join('');
 }
 async function search(q) {
@@ -151,7 +203,7 @@ async function search(q) {
   q = q.trim().replace(/^@/, '').toLowerCase();
   if (q.length < 2) { box.innerHTML = ''; return; }
   const safe = q.replace(/[%,()*\\]/g, '');
-  const { data } = await sb.from('tsg_profiles').select('id,username,name,color,last_seen')
+  const { data } = await sb.from('tsg_profiles').select('id,username,name,color')
     .or(`username.ilike.%${safe}%,name.ilike.%${safe}%`).neq('id', S.me.id).limit(20);
   if ($('q').value.trim().replace(/^@/, '').toLowerCase() !== q) return;
   box.innerHTML = '<div class="sec">Foydalanuvchilar</div>' + (data?.length ? data.map((p) =>
@@ -171,24 +223,39 @@ async function openChatWith(userId) {
 }
 async function openChat(id, peer) {
   const c = S.chats.find((x) => x.id === id);
+  if (c?.hidden && !S.hiddenUnlocked) { if (!(await unlockHidden())) return; }
   peer = peer || (c && { id: c.other, name: c.name, username: c.username, color: c.color, last_seen: c.last_seen });
   if (!peer) return;
-  S.chat = { id, peer }; S.msgs = [];
-  $('cAv').outerHTML = avatar(peer, 'width:40px;height:40px;font-size:16px').replace('<div class="av', '<div id="cAv" class="av');
-  $('cName').textContent = peer.name; $('cStat').innerHTML = statusText(peer);
-  $('msgs').innerHTML = ''; show('chat');
+  const isSaved = peer.id === S.me.id;
+  S.chat = { id, peer, isSaved }; S.msgs = [];
+  $('cAv').outerHTML = (isSaved ? savedAvatar(40) : avatar(peer, 'width:40px;height:40px;font-size:16px')).replace('<div class="av', '<div id="cAv" class="av');
+  $('cName').textContent = isSaved ? 'Saqlanganlar' : (c ? chatTitle(c) : peer.name);
+  $('blockbar').classList.toggle('hide', !c?.i_blocked); $('comp').classList.toggle('hide', !!c?.i_blocked);
+  $('cStat').innerHTML = isSaved ? 'faqat siz ko\'rasiz' : (c?.i_blocked ? 'bloklangan' : statusText(peer));
+  const cached = S.msgCache.get(id);
+  if (cached) { S.msgs = cached.slice(); renderMsgs(true); } else $('msgs').innerHTML = skeletonMsgs();
+  show('chat');
   if (history.state?.chat !== id) history.pushState({ chat: id }, '');
-  const { data } = await sb.from('tsg_messages').select('*').eq('chat_id', id).order('id', { ascending: false }).limit(300);
+  let q = sb.from('tsg_messages').select('*').eq('chat_id', id);
+  if (c?.removed_at) q = q.gt('created_at', c.removed_at);
+  const { data } = await q.order('id', { ascending: false }).limit(300);
   if (S.chat?.id !== id) return;
-  S.msgs = (data || []).reverse(); renderMsgs(true);
+  const fresh = (data || []).reverse();
+  const same = cached && cached.length === fresh.length && cached[cached.length - 1]?.id === fresh[fresh.length - 1]?.id
+    && cached.every((m, i) => m.read_at === fresh[i].read_at);
+  S.msgs = fresh; S.msgCache.set(id, fresh);
+  if (!same) renderMsgs(true);
   markRead();
 }
-function closeChat() { S.chat = null; stopAudio(); show('home'); loadChats(); }
+function closeChat() { if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
 async function markRead() {
   if (!S.chat) return;
   if (!S.msgs.some((m) => m.sender !== S.me.id && !m.read_at)) return;
   await sb.rpc('tsg_mark_read', { p_chat: S.chat.id });
   const c = S.chats.find((x) => x.id === S.chat?.id); if (c) c.unread = 0;
+}
+function skeletonMsgs() {
+  return [62, 40, 70, 48, 55, 36].map((w, i) => `<div class="m skel${i % 2 ? ' me' : ''}" style="width:${w}%"></div>`).join('');
 }
 function renderMsgs(scroll) {
   const box = $('msgs'); let last = ''; let html = '';
@@ -206,13 +273,15 @@ function appendMsg(m) {
   const prev = S.msgs[S.msgs.length - 2];
   if (!prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString()) box.insertAdjacentHTML('beforeend', `<div class="day">${dayLabel(m.created_at)}</div>`);
   box.insertAdjacentHTML('beforeend', msgHtml(m)); hydrate(box);
-  if (near) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+  box.lastElementChild?.classList.add('pop');
+  if (near) requestAnimationFrame(() => { box.scrollTo({ top: box.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' }); });
 }
-function ticks(m) { return m.sender !== S.me.id ? '' : (m.pending ? ' 🕓' : (m.read_at ? ' ✓✓' : ' ✓')); }
+function ticks(m) { return m.sender !== S.me.id || S.chat?.isSaved ? '' : (m.pending ? ' <svg class="tk"><use href="#l-clock"/></svg>' : (m.read_at ? ' <svg class="tk"><use href="#l-ticks"/></svg>' : ' <svg class="tk"><use href="#l-tick"/></svg>')); }
 function msgHtml(m) {
   const me = m.sender === S.me.id; const meta = `<span class="meta">${hhmm(m.created_at)}${ticks(m)}</span>`;
   const cls = `m${me ? ' me' : ''}${m.pending ? ' up' : ''}`; const k = `data-k="${m.id}"`;
   const mt = m.meta || {}; const path = esc(m.media_path || ''); const src = m.localUrl ? ` src="${m.localUrl}"` : '';
+  if (mt.from && S.chat?.isSaved) return msgHtml({ ...m, meta: { ...mt, from: undefined } }).replace(/^(<div [^>]*>)/, `$1<div class="fwd">↪ ${esc(mt.from)}</div>`);
   switch (m.kind) {
     case 'photo': return `<div class="${cls} media" ${k}><img class="ph" data-path="${path}"${src} alt="" style="aspect-ratio:${mt.w || 4}/${mt.h || 3}">${meta}</div>`;
     case 'video': return `<div class="${cls} media" ${k}><video class="vd" data-path="${path}"${src} playsinline controls preload="metadata"></video>${meta}</div>`;
@@ -241,6 +310,36 @@ function hydrate(root) {
   });
 }
 
+/* ---------- saved messages ---------- */
+async function savedChatId() {
+  if (S.savedId) return S.savedId;
+  const { data, error } = await sb.rpc('tsg_open_chat', { p_other: S.me.id });
+  if (error) throw error;
+  S.savedId = data; return data;
+}
+async function openSaved() {
+  try { await openChat(await savedChatId(), { id: S.me.id, name: S.me.name, color: S.me.color }); } catch (e) { toast('Saqlanganlarni ochib bo\'lmadi'); }
+}
+async function saveToSaved(m) {
+  try {
+    const chatId = await savedChatId();
+    const meta = { ...(m.meta || {}), from: S.chat?.isSaved ? undefined : (m.sender === S.me.id ? S.me.name : S.chat?.peer?.name) };
+    const { error } = await sb.from('tsg_messages').insert({ chat_id: chatId, kind: m.kind, body: m.body, media_path: m.media_path, meta });
+    if (error) throw error;
+    toast('Saqlanganlarga qo\'shildi'); scheduleListReload();
+  } catch (e) { toast('Saqlab bo\'lmadi'); }
+}
+function openSheet(m) {
+  $('sheet').classList.remove('closing');
+  const acts = [];
+  if (!S.chat?.isSaved) acts.push(['save', lic('star') + 'Saqlanganlarga qo\'shish']);
+  if (m.kind === 'text') acts.push(['copy', lic('copy') + 'Nusxa olish']);
+  if (!acts.length) return;
+  $('sheetBody').innerHTML = acts.map(([k, t]) => `<button data-act="${k}">${t}</button>`).join('') + '<button data-act="x" class="cancel">Bekor qilish</button>';
+  S.sheetMsg = m; $('sheet').classList.remove('hide');
+}
+function closeSheet() { const sh = $('sheet'); sh.classList.add('closing'); S.sheetMsg = null; setTimeout(() => { sh.classList.add('hide'); sh.classList.remove('closing'); }, REDUCED ? 0 : 200); }
+
 /* ---------- send ---------- */
 let tempId = 0;
 async function sendMessage(kind, body, file, meta) {
@@ -257,10 +356,10 @@ async function sendMessage(kind, body, file, meta) {
       S.urls.set(media_path, { url: temp.localUrl, exp: Date.now() + 3500e3 });
     }
     const { data, error } = await sb.from('tsg_messages').insert({ chat_id: chat.id, kind, body, media_path, meta }).select().single();
-    if (error) throw error;
+    if (error) { if (/row-level security/i.test(error.message)) { toast('Yuborilmadi: bu foydalanuvchi xabarlarni cheklagan'); throw new Error('blocked-silent'); } throw error; }
     replaceTemp(temp, data);
   } catch (e) {
-    toast('Yuborilmadi. Internetni tekshiring');
+    if (e?.message !== 'blocked-silent') toast('Yuborilmadi. Internetni tekshiring');
     S.msgs = S.msgs.filter((m) => m !== temp);
     $('msgs').querySelector(`[data-k="${temp.id}"]`)?.remove();
   }
@@ -349,7 +448,7 @@ function finishRec() {
   const r = S.rec; S.rec = null;
   clearInterval(r.timer); cancelAnimationFrame(r.draw);
   r.stream.getTracks().forEach((t) => t.stop()); $('recVid').srcObject = null;
-  $('rec').classList.add('hide'); $('recTm').textContent = '0:00';
+  $('rec').classList.add('closing'); setTimeout(() => { $('rec').classList.add('hide'); $('rec').classList.remove('closing'); }, REDUCED ? 0 : 180); $('recTm').textContent = '0:00';
   const dur = (Date.now() - r.t0) / 1000;
   if (r.cancelled || dur < 0.8) return;
   const type = r.mr.mimeType || (r.isVideo ? 'video/webm' : 'audio/webm');
@@ -401,7 +500,7 @@ function subscribe() {
       if (S.chat?.id !== m.chat_id) return;
       const x = S.msgs.find((y) => y.id === m.id); if (!x || x.read_at === m.read_at) return;
       x.read_at = m.read_at;
-      const meta = $('msgs').querySelector(`[data-k="${m.id}"] .meta`); if (meta) meta.textContent = hhmm(x.created_at) + ticks(x);
+      const meta = $('msgs').querySelector(`[data-k="${m.id}"] .meta`); if (meta) meta.innerHTML = hhmm(x.created_at) + ticks(x);
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tsg_chats' }, scheduleListReload)
     .subscribe();
@@ -453,6 +552,171 @@ async function renderPushBanner() {
   el.classList.toggle('hide', st.on || dismissed === '1' || (!st.can && !IS_IOS));
 }
 
+/* ---------- chat management ---------- */
+async function setPref(c, patch) {
+  Object.assign(c, patch);
+  const { error } = await sb.from('tsg_chat_prefs').upsert({ user_id: S.me.id, chat_id: c.id, ...patch }, { onConflict: 'user_id,chat_id' });
+  if (error) { toast('Saqlab bo\'lmadi'); loadChats(); return false; }
+  try { localStorage.setItem('tsg-chats', JSON.stringify(S.chats.slice(0, 60))); } catch (e) { /* quota */ }
+  return true;
+}
+function rowOf(id) { return $('chats').querySelector(`[data-chat="${id}"]`); }
+function animateRowOut(id) {
+  const r = rowOf(id); if (!r || REDUCED) { renderChats(); return; }
+  r.style.height = r.offsetHeight + 'px'; r.classList.add('rowout');
+  setTimeout(() => { r.classList.add('rowcollapse'); }, 260);
+  setTimeout(renderChats, 520);
+}
+let pressTimer = 0; let pressRow = null; let pressXY = null;
+function bindLongPress() {
+  const box = $('chats');
+  box.addEventListener('touchstart', (e) => {
+    const r = e.target.closest('[data-chat]'); if (!r) return;
+    pressRow = r; pressXY = [e.touches[0].clientX, e.touches[0].clientY]; r.classList.add('press');
+    pressTimer = setTimeout(() => { pressTimer = 0; S.suppressClick = true; navigator.vibrate?.(12); openCtx(r); }, 450);
+  }, { passive: true });
+  box.addEventListener('touchmove', (e) => {
+    if (!pressRow) return; const t = e.touches[0];
+    if (Math.hypot(t.clientX - pressXY[0], t.clientY - pressXY[1]) > 10) { clearTimeout(pressTimer); pressRow.classList.remove('press'); pressRow = null; }
+  }, { passive: true });
+  ['touchend', 'touchcancel'].forEach((ev) => box.addEventListener(ev, () => { clearTimeout(pressTimer); pressRow?.classList.remove('press'); pressRow = null; }));
+  box.addEventListener('contextmenu', (e) => { const r = e.target.closest('[data-chat]'); if (!r) return; e.preventDefault(); openCtx(r); });
+}
+function openCtx(row) {
+  const c = S.chats.find((x) => x.id === row.dataset.chat); if (!c) return;
+  row.classList.remove('press');
+  const r = row.getBoundingClientRect();
+  const lift = row.cloneNode(true); lift.className = 'row liftrow'; lift.removeAttribute('data-chat');
+  lift.style.cssText = `left:${r.left + 6}px;top:${r.top}px;width:${r.width - 12}px`;
+  document.body.appendChild(lift); row.style.visibility = 'hidden';
+  $('dim').classList.remove('hide'); requestAnimationFrame(() => { $('dim').classList.add('on'); lift.classList.add('up'); });
+  const acts = [
+    ['rename', 'pen', 'Nomini o\'zgartirish'],
+    [c.hidden ? 'unhide' : 'hide', c.hidden ? 'eye' : 'eyeoff', c.hidden ? 'Yashirishdan chiqarish' : 'Yashirish'],
+    [c.pinned ? 'unpin' : 'pin', 'pin', c.pinned ? 'Qadashni bekor qilish' : 'Tepaga qadash'],
+    [c.i_blocked ? 'unblock' : 'block', 'block', c.i_blocked ? 'Blokdan chiqarish' : 'Bloklash'],
+    ['remove', 'trash', 'Ro\'yxatdan o\'chirish', 'danger'],
+  ];
+  const m = $('cmenu');
+  m.innerHTML = acts.map(([a, ic, t, cls], k) => `<button data-a="${a}" class="${cls || ''}" style="transition-delay:${50 + k * 30}ms">${lic(ic)}${t}</button>`).join('');
+  m.classList.remove('hide', 'on'); m.style.visibility = 'hidden';
+  const mh = m.offsetHeight; const below = r.bottom + 8 + mh < innerHeight - 20;
+  m.style.left = Math.max(10, r.right - m.offsetWidth - 10) + 'px';
+  m.style.top = (below ? r.bottom + 8 : r.top - mh - 8) + 'px';
+  m.style.setProperty('--oy', below ? '0%' : '100%'); m.style.visibility = '';
+  requestAnimationFrame(() => m.classList.add('on'));
+  S.ctx = { c, row, lift };
+}
+function closeCtx(after) {
+  const x = S.ctx; if (!x) return; S.ctx = null;
+  const m = $('cmenu'); m.classList.add('closing'); m.classList.remove('on'); $('dim').classList.remove('on'); x.lift.classList.remove('up');
+  setTimeout(() => { m.classList.add('hide'); m.classList.remove('closing'); $('dim').classList.add('hide'); x.lift.remove(); x.row.style.visibility = ''; after?.(); }, REDUCED ? 0 : 200);
+}
+async function ctxAction(a) {
+  const { c } = S.ctx || {}; if (!c) return;
+  closeCtx(async () => {
+    if (a === 'rename') {
+      const v = await askText('Nomini o\'zgartirish', `Bu nom faqat sizga ko'rinadi. Haqiqiy nomi: ${c.name} (@${c.username})`, c.alias || c.name);
+      if (v === null) return;
+      const alias = v.trim() && v.trim() !== c.name ? v.trim().slice(0, 40) : null;
+      await setPref(c, { alias }); renderChats(); toast(alias ? 'Nom o\'zgartirildi' : 'Asl nom qaytarildi');
+    } else if (a === 'hide') {
+      if (!(await ensurePin())) return;
+      if (await setPref(c, { hidden: true, pinned: false })) { animateRowOut(c.id); toast('Yashirin chatlarga o\'tkazildi'); }
+    } else if (a === 'unhide') {
+      if (await setPref(c, { hidden: false })) { animateRowOut(c.id); toast('Asosiy ro\'yxatga qaytarildi'); }
+    } else if (a === 'pin' || a === 'unpin') {
+      await setPref(c, { pinned: a === 'pin' }); renderChats();
+    } else if (a === 'block') {
+      if (!(await askConfirm('Bloklash', `${chatTitle(c)} sizga yoza olmaydi va onlayn holatingizni ko'rmaydi.`, 'Bloklash', true))) return;
+      const { error } = await sb.from('tsg_blocks').insert({ blocker: S.me.id, blocked: c.other });
+      if (error && !/duplicate/i.test(error.message)) { toast('Bloklab bo\'lmadi'); return; }
+      c.i_blocked = true; renderChats(); toast('Bloklandi');
+    } else if (a === 'unblock') {
+      await unblock(c);
+    } else if (a === 'remove') {
+      if (!(await askConfirm('Ro\'yxatdan o\'chirish', 'Chat faqat sizning ro\'yxatingizdan olib tashlanadi. Xabar va fayllar serverda saqlanib qoladi. Shu odam yana yozsa, chat qaytib chiqadi.', 'O\'chirish', true))) return;
+      if (await setPref(c, { removed_at: new Date().toISOString(), pinned: false })) animateRowOut(c.id);
+    }
+  });
+}
+async function unblock(c) {
+  const { error } = await sb.from('tsg_blocks').delete().eq('blocker', S.me.id).eq('blocked', c.other);
+  if (error) { toast('Bo\'lmadi'); return; }
+  c.i_blocked = false; renderChats(); toast('Blokdan chiqarildi');
+  if (S.chat?.id === c.id) { $('blockbar').classList.add('hide'); $('comp').classList.remove('hide'); $('cStat').innerHTML = statusText(S.chat.peer); }
+}
+/* dialogs */
+function openModal(html) { clearTimeout(S.modalT); $('dlg').innerHTML = html; $('modal').classList.remove('hide', 'closing'); }
+function closeModal() { $('modal').classList.add('closing'); clearTimeout(S.modalT); S.modalT = setTimeout(() => { $('modal').classList.add('hide'); $('modal').classList.remove('closing'); }, REDUCED ? 0 : 180); }
+function askText(title, sub, value) {
+  return new Promise((res) => {
+    openModal(`<h3>${esc(title)}</h3><p>${esc(sub)}</p><input class="inp" id="dlgIn" maxlength="40" value="${esc(value)}"><div class="acts"><button class="ghost" data-r="0">Bekor</button><button class="btn" data-r="1">Saqlash</button></div>`);
+    const inp = $('dlgIn'); setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { closeModal(); res(inp.value); } };
+    $('dlg').onclick = (e) => { const b = e.target.closest('[data-r]'); if (!b) return; const v = inp.value; closeModal(); res(b.dataset.r === '1' ? v : null); };
+  });
+}
+function askConfirm(title, sub, ok, danger) {
+  return new Promise((res) => {
+    openModal(`<h3>${esc(title)}</h3><p>${esc(sub)}</p><div class="acts"><button class="ghost" data-r="0">Bekor</button><button class="btn${danger ? ' dangerbtn' : ''}" data-r="1">${esc(ok)}</button></div>`);
+    $('dlg').onclick = (e) => { const b = e.target.closest('[data-r]'); if (!b) return; closeModal(); res(b.dataset.r === '1'); };
+  });
+}
+/* hidden chats PIN */
+async function sha(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+async function pinHash(pin) { return sha(`tsg-hidden:${S.me.id}:${pin}`); }
+async function getPinHash() {
+  if (S.pinHash !== undefined) return S.pinHash;
+  const { data } = await sb.from('tsg_user_secrets').select('hidden_pin').eq('user_id', S.me.id).maybeSingle();
+  S.pinHash = data?.hidden_pin || null; return S.pinHash;
+}
+function pinPad(title, sub) {
+  return new Promise((res) => {
+    const pp = $('pinpad'); let v = ''; clearTimeout(pp.hideT);
+    $('pinTitle').textContent = title; $('pinSub').textContent = sub;
+    $('pinPad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, 'del'].map((k) => k === '' ? '<span></span>' : `<button data-k="${k}">${k === 'del' ? lic('del') : k}</button>`).join('');
+    const dots = () => { $('pinDots').innerHTML = [0, 1, 2, 3].map((i) => `<i class="${i < v.length ? 'f' : ''}"></i>`).join(''); };
+    dots(); pp.classList.remove('hide', 'closing', 'shake');
+    const done = (val) => { pp.classList.add('closing'); pp.hideT = setTimeout(() => { pp.classList.add('hide'); pp.classList.remove('closing'); }, REDUCED ? 0 : 200); res(val); };
+    $('pinPad').onclick = (e) => {
+      const b = e.target.closest('[data-k]'); if (!b) return; navigator.vibrate?.(6);
+      if (b.dataset.k === 'del') v = v.slice(0, -1); else if (v.length < 4) v += b.dataset.k;
+      dots(); if (v.length === 4) setTimeout(() => done(v), 120);
+    };
+    $('pinClose').onclick = () => done(null);
+    pp.shakeErr = () => { pp.classList.remove('shake'); void pp.offsetWidth; pp.classList.add('shake'); };
+  });
+}
+async function ensurePin() {
+  if (await getPinHash()) return true;
+  const a = await pinPad('PIN-kod o\'rnating', 'Yashirin chatlar uchun 4 xonali PIN'); if (!a) return false;
+  const b = await pinPad('PIN-kodni takrorlang', 'Xuddi shu 4 raqamni kiriting'); if (!b) return false;
+  if (a !== b) { toast('PIN-kodlar mos kelmadi'); return false; }
+  const h = await pinHash(a);
+  const { error } = await sb.from('tsg_user_secrets').upsert({ user_id: S.me.id, hidden_pin: h });
+  if (error) { toast('PIN saqlanmadi'); return false; }
+  S.pinHash = h; S.hiddenUnlocked = true; toast('PIN-kod o\'rnatildi'); return true;
+}
+async function unlockHidden() {
+  if (S.hiddenUnlocked) return true;
+  const h = await getPinHash(); if (!h) return ensurePin();
+  for (let i = 0; i < 3; i++) {
+    const p = await pinPad('Yashirin chatlar', i ? 'PIN noto\'g\'ri, qayta kiriting' : 'PIN-kodni kiriting'); if (!p) return false;
+    if (await pinHash(p) === h) { S.hiddenUnlocked = true; return true; }
+  }
+  toast('PIN noto\'g\'ri'); return false;
+}
+async function openHidden() {
+  if (!(await unlockHidden())) return;
+  S.hiddenMode = true; $('tbChats').click(); renderChats(); $('tabChats').classList.remove('fadein'); void $('tabChats').offsetWidth; $('tabChats').classList.add('fadein');
+}
+function closeHidden() { S.hiddenMode = false; S.hiddenUnlocked = false; renderChats(); }
+async function changePin() {
+  if (await getPinHash()) { if (!(await unlockHidden())) return; S.pinHash = null; S.hiddenUnlocked = false; }
+  if (await ensurePin()) toast('PIN-kod yangilandi');
+}
+
 /* ---------- settings ---------- */
 function renderSettings() {
   const t = S.theme; const dark = t.m === 'dark';
@@ -460,8 +724,11 @@ function renderSettings() {
     <div class="prof">${avatar(S.me, 'width:84px;height:84px;font-size:32px')}<b>${esc(S.me.name)}</b><small>@${esc(S.me.username)}</small></div>
     <div class="sec">Mavzu</div>
     <div class="card"><div class="th">${PALETTES.map((p) => { const c = p[t.m]; return `<button class="tc${p.id === t.p ? ' on' : ''}" data-pal="${p.id}"><div class="mini" style="background:${c[0]}"><i style="background:${c[1]};width:70%"></i><i style="background:${c[2]};width:60%;align-self:flex-end"></i><i style="background:${c[1]};width:50%"></i><i style="background:${c[2]};width:45%;align-self:flex-end"></i></div><div class="tn">${p.name}${p.id === t.p ? ' ✓' : ''}</div></button>`; }).join('')}</div>
-      <button class="it" id="darkSw"><div class="ic" style="background:#2a74c4"><svg><use href="#i-moon"/></svg></div><span>Tungi rejim</span><div class="sw${dark ? ' on' : ''}"></div></button>
+      <button class="it${t.p === 'neon' ? ' hide' : ''}" id="darkSw"><div class="ic" style="background:#2a74c4"><svg><use href="#i-moon"/></svg></div><span>Tungi rejim</span><div class="sw${dark ? ' on' : ''}"></div></button>
     </div>
+    <div class="sec">Maxfiylik</div>
+    <div class="card"><button class="it" id="hidOpen"><div class="ic" style="background:#3a4a5c"><svg class="lic"><use href="#l-lock"/></svg></div><span>Yashirin chatlar</span><em>›</em></button>
+      <button class="it" id="hidPinChange"><div class="ic" style="background:#3a4a5c"><svg class="lic"><use href="#l-pen"/></svg></div><span>Yashirin chatlar PIN-kodi</span><em>›</em></button></div>
     <div class="sec">Bildirishnomalar</div>
     <div class="card"><button class="it" id="pushSw"><div class="ic" style="background:#e8743b"><svg><use href="#i-bell"/></svg></div><span>Bildirishnomalar</span><div class="sw${S.pushOn ? ' on' : ''}"></div></button>
       <button class="it" id="hideSw"><div class="ic" style="background:#5a6270"><svg><use href="#i-eye"/></svg></div><span>Matnni yashirish<br><em style="font-size:13px">Faqat "Yangi xabar" deb chiqadi</em></span><div class="sw${S.hideText ? ' on' : ''}"></div></button></div>
@@ -475,6 +742,9 @@ function renderSettings() {
 /* ---------- UI wiring ---------- */
 function autoGrow() { const t = $('txt'); t.style.height = 'auto'; t.style.height = Math.min(120, t.scrollHeight) + 'px'; }
 function updateSendBtn() {
+  const was = $('sendBtn').dataset.mode; const now = $('txt').value.trim() ? 'send' : S.mode;
+  if (was && was !== now) { $('sendBtn').classList.remove('morph'); void $('sendBtn').offsetWidth; $('sendBtn').classList.add('morph'); }
+  $('sendBtn').dataset.mode = now;
   const has = $('txt').value.trim().length > 0;
   $('sendBtn').innerHTML = `<svg><use href="#i-${has ? 'send' : (S.mode === 'square' ? 'cam' : 'mic')}"/></svg>`;
   $('modeBtn').classList.toggle('hide', has);
@@ -486,15 +756,19 @@ $('segUp').onclick = () => setSignUp(true);
 $('authForm').onsubmit = submitAuth;
 $('fUser').oninput = (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_@]/g, ''); };
 $('fPin').oninput = (e) => { e.target.value = e.target.value.replace(/\D/g, ''); };
-$('tbChats').onclick = () => { $('tabChats').classList.remove('hide'); $('tabSet').classList.add('hide'); $('tbChats').classList.add('on'); $('tbSet').classList.remove('on'); };
-$('tbSet').onclick = () => { $('tabSet').classList.remove('hide'); $('tabChats').classList.add('hide'); $('tbSet').classList.add('on'); $('tbChats').classList.remove('on'); };
+$('tbChats').onclick = () => { $('tabChats').classList.remove('hide'); $('tabChats').classList.remove('fadein'); void $('tabChats').offsetWidth; $('tabChats').classList.add('fadein'); $('tabSet').classList.add('hide'); $('tbChats').classList.add('on'); $('tbSet').classList.remove('on'); };
+$('tbSet').onclick = () => { $('tabSet').classList.remove('hide'); $('tabSet').classList.remove('fadein'); void $('tabSet').offsetWidth; $('tabSet').classList.add('fadein'); $('tabChats').classList.add('hide'); $('tbSet').classList.add('on'); $('tbChats').classList.remove('on'); };
 let qTimer = 0; $('q').oninput = (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => search(e.target.value), 250); };
 $('home').addEventListener('click', (e) => {
+  if (S.suppressClick) { S.suppressClick = false; return; }
+  if (e.target.closest('[data-saved]')) { openSaved(); return; }
   const chat = e.target.closest('[data-chat]'); if (chat) { openChat(chat.dataset.chat); return; }
   const user = e.target.closest('[data-user]'); if (user) { openChatWith(user.dataset.user); return; }
   const pal = e.target.closest('[data-pal]'); if (pal) { S.theme.p = pal.dataset.pal; applyTheme(); renderSettings(); return; }
   const fs = e.target.closest('[data-fs]'); if (fs) { S.theme.fs = Number(fs.dataset.fs); applyTheme(); renderSettings(); return; }
   if (e.target.closest('#darkSw')) { S.theme.m = S.theme.m === 'dark' ? 'light' : 'dark'; applyTheme(); renderSettings(); return; }
+  if (e.target.closest('#hidOpen')) { openHidden(); return; }
+  if (e.target.closest('#hidPinChange')) { changePin(); return; }
   if (e.target.closest('#pushSw')) {
     (async () => { if (S.pushOn) { await disablePush(); S.pushOn = false; } else S.pushOn = await enablePush(); renderSettings(); renderPushBanner(); })();
     return;
@@ -505,6 +779,22 @@ $('home').addEventListener('click', (e) => {
   if (e.target.closest('#logout')) { if (confirm('TsunamiGram\'dan chiqasizmi?')) disablePush().finally(() => sb.auth.signOut().then(() => location.reload())); }
 });
 $('back').onclick = () => history.back();
+(function swipeBack() {
+  const c = $('chat'); const h = $('home'); let x0 = -1; let y0 = 0; let dx = 0; let active = false;
+  c.addEventListener('touchstart', (e) => { const t = e.touches[0]; if (t.clientX > 28) return; x0 = t.clientX; y0 = t.clientY; dx = 0; active = false; }, { passive: true });
+  c.addEventListener('touchmove', (e) => {
+    if (x0 < 0) return; const t = e.touches[0]; dx = Math.max(0, t.clientX - x0);
+    if (!active && (Math.abs(t.clientY - y0) > 20 && dx < 20)) { x0 = -1; return; }
+    if (dx > 8) active = true; if (!active) return;
+    c.style.transition = 'none'; h.style.transition = 'none';
+    c.style.transform = `translateX(${dx}px)`; h.style.transform = `translateX(${-22 + dx / innerWidth * 22}%)`;
+  }, { passive: true });
+  c.addEventListener('touchend', () => {
+    if (x0 < 0) return; x0 = -1; c.style.transition = ''; h.style.transition = '';
+    if (active && dx > innerWidth * 0.33) history.back(); else { c.style.transform = ''; h.style.transform = ''; }
+    active = false;
+  });
+})();
 window.addEventListener('popstate', () => { if (S.chat) closeChat(); });
 $('txt').oninput = () => { autoGrow(); updateSendBtn(); };
 $('txt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); sendText(); } };
@@ -520,11 +810,37 @@ $('msgs').addEventListener('click', (e) => {
   const f = e.target.closest('.file'); if (f) { openFile(f); return; }
   const img = e.target.closest('img.ph'); if (img) viewPhoto(img);
 });
-$('vClose').onclick = () => { $('viewer').classList.add('hide'); $('vBody').innerHTML = ''; };
+let pressT = 0;
+function msgOf(el) { const k = el?.closest('[data-k]')?.dataset.k; return S.msgs.find((x) => String(x.id) === k && !x.pending); }
+$('msgs').addEventListener('contextmenu', (e) => { const m = msgOf(e.target); if (m) { e.preventDefault(); openSheet(m); } });
+$('msgs').addEventListener('touchstart', (e) => { const m = msgOf(e.target); if (!m) return; pressT = setTimeout(() => { pressT = 0; openSheet(m); }, 450); }, { passive: true });
+['touchend', 'touchmove', 'touchcancel'].forEach((ev) => $('msgs').addEventListener(ev, () => { clearTimeout(pressT); }, { passive: true }));
+$('sheet').onclick = (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act; const m = S.sheetMsg;
+  if (act === 'save' && m) saveToSaved(m);
+  if (act === 'copy' && m) navigator.clipboard?.writeText(m.body || '').then(() => toast('Nusxa olindi')).catch(() => {});
+  closeSheet();
+};
+$('vClose').onclick = () => { $('viewer').classList.add('closing'); setTimeout(() => { $('viewer').classList.add('hide'); $('viewer').classList.remove('closing'); $('vBody').innerHTML = ''; }, REDUCED ? 0 : 180); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { heartbeat(); loadChats(); markRead(); navigator.clearAppBadge?.().catch(() => {}); } });
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.openChat && S.me) openChat(e.data.openChat); });
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') show('auth'); });
 
+$('cmenu').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) ctxAction(b.dataset.a); };
+$('dim').onclick = () => closeCtx();
+$('hidBack').onclick = closeHidden;
+$('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
+bindLongPress();
+(function secretOpen() {
+  let t = 0; const els = [document.querySelector('#home .brand'), document.querySelector('#home .bigttl')];
+  els.forEach((el) => {
+    if (!el) return;
+    const start = () => { t = setTimeout(() => { navigator.vibrate?.(20); openHidden(); }, 2000); };
+    const stop = () => clearTimeout(t);
+    el.addEventListener('touchstart', start, { passive: true }); el.addEventListener('touchend', stop); el.addEventListener('touchmove', stop, { passive: true });
+    el.addEventListener('mousedown', start); el.addEventListener('mouseup', stop); el.addEventListener('mouseleave', stop);
+  });
+})();
 applyTheme(); updateSendBtn();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
