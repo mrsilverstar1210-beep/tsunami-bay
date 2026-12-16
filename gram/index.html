@@ -48,6 +48,14 @@ try{const t=JSON.parse(localStorage.getItem('tsg-theme')||'{}');document.documen
   <symbol id="l-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></symbol>
   <symbol id="l-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
   <symbol id="l-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="l-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></symbol>
+  <symbol id="l-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></symbol>
+  <symbol id="l-finger" viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.7"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0v2.5a12 12 0 0 1-.8 4.3"/><path d="M5.5 15a12 12 0 0 0 .5-3.5 6 6 0 0 1 10.5-4"/><path d="M18.4 9.5a7 7 0 0 1 .1 2v1.2"/><path d="M4 8a9 9 0 0 1 4-4"/></symbol>
+  <symbol id="l-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+  <symbol id="l-rot" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="l-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+  <symbol id="l-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="l-sendl" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></symbol>
   <symbol id="l-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
   <symbol id="l-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 8.6 4.2 9.6 6.5a1.2 1.2 0 0 1 0 1c-.4.9-1.2 2.1-2.3 3.2"/><path d="M6.6 6.6C4.6 8 3.2 10 2.4 11.5a1.2 1.2 0 0 0 0 1C3.4 14.8 7 19 12 19c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
   <symbol id="l-eye" viewBox="0 0 24 24"><path d="M2.4 12.5a1.2 1.2 0 0 1 0-1C3.4 9.2 7 5 12 5s8.6 4.2 9.6 6.5a1.2 1.2 0 0 1 0 1C20.6 14.8 17 19 12 19s-8.6-4.2-9.6-6.5z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -114,6 +122,7 @@ try{const t=JSON.parse(localStorage.getItem('tsg-theme')||'{}');document.documen
     <div class="av" id="cAv" style="width:40px;height:40px;font-size:16px"></div>
     <div class="chead"><b id="cName"></b><small id="cStat"></small></div>
     <button class="ib" id="msBtn"><svg class="lic"><use href="#l-search"/></svg></button>
+    <button class="ib" id="cMore"><svg class="lic"><use href="#l-more"/></svg></button>
     <div class="msbar"><svg class="lic" style="color:var(--mu)"><use href="#l-search"/></svg><input id="msq" placeholder="Chatdan qidirish" autocomplete="off"><em id="msCnt"></em><button class="ib" id="msUp"><svg class="lic"><use href="#l-up"/></svg></button><button class="ib" id="msDown"><svg class="lic"><use href="#l-down"/></svg></button><button class="ib" id="msClose"><svg class="lic"><use href="#l-x"/></svg></button></div>
     <div class="msres hide" id="msRes"></div>
   </div>
@@ -137,14 +146,26 @@ try{const t=JSON.parse(localStorage.getItem('tsg-theme')||'{}');document.documen
 </div>
 <div id="share" class="share hide"><div class="shbox" id="shareBox"></div></div>
 <div id="dim" class="cdim hide"></div>
+<div id="chatMenu" class="chatmenu hide"></div>
+<div id="wall" class="share hide"><div class="shbox" id="wallBox"></div></div>
+<input type="file" id="wallIn" accept="image/*" hidden>
+<div id="shieldv" class="shieldv"><img src="icons/emblem.png" alt=""></div>
+<div id="imged" class="imged hide">
+  <div class="edtop"><button class="ib" id="edX"><svg class="lic"><use href="#l-x"/></svg></button><b id="edTitle">Tahrirlash</b><button class="ib" id="edUndo"><svg class="lic"><use href="#l-undo"/></svg></button><button class="ib hide" id="edApply"><svg class="lic"><use href="#l-tick"/></svg></button></div>
+  <div class="edstage" id="edStage"><canvas id="edC"></canvas><div class="edcrop hide" id="edCrop"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><b data-h="n"></b><b data-h="s"></b><b data-h="w"></b><b data-h="e"></b></div></div>
+  <div class="edcolors hide" id="edColors"></div>
+  <div class="edtools" id="edTools"><button data-t="crop"><svg class="lic"><use href="#l-crop"/></svg>Qirqish</button><button data-t="rot"><svg class="lic"><use href="#l-rot"/></svg>Burish</button><button data-t="draw"><svg class="lic"><use href="#l-pen"/></svg>Chizish</button><button data-t="text"><svg class="lic"><use href="#l-text"/></svg>Matn</button></div>
+  <div class="edcap"><input id="edCap" placeholder="Izoh qo'shing..." maxlength="1024"><button class="edsend" id="edSend"><svg class="lic"><use href="#l-sendl"/></svg></button></div>
+</div>
 <div id="cmenu" class="cmenu hide"></div>
 <div id="modal" class="modal hide"><div class="dlg" id="dlg"></div></div>
 <div id="pinpad" class="pinpad hide">
   <button class="ib pclose" id="pinClose"><svg class="lic"><use href="#l-back"/></svg></button>
-  <svg class="lic plock"><use href="#l-lock"/></svg>
+  <svg class="lic plock"><use href="#l-lock"/></svg><img class="pemb" src="icons/emblem.png" alt="">
   <div class="ptitle" id="pinTitle">Yashirin chatlar</div><div class="psub" id="pinSub">PIN-kodni kiriting</div>
   <div class="pdots" id="pinDots"><i></i><i></i><i></i><i></i></div>
   <div class="ppad" id="pinPad"></div>
+  <button class="pforgot hide" id="pinForgot">PIN-kodni unutdim</button>
 </div>
 <div id="sheet" class="sheet hide"><div class="sheetIn" id="sheetBody"></div></div>
 <div id="viewer" class="hide"><button class="ib" id="vClose"><svg><use href="#i-x"/></svg></button><div id="vBody"></div></div>

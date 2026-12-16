@@ -58,7 +58,7 @@ function chatTitle(c) { return c.alias || c.name; }
 let DRAFTS = {}; try { DRAFTS = JSON.parse(localStorage.getItem('tsg-drafts') || '{}'); } catch (e) { DRAFTS = {}; }
 let draftT = 0;
 function saveDraft() {
-  if (!S.chat) return; const id = S.chat.id; const t = $('txt').value;
+  if (!S.chat || S.edit) return; const id = S.chat.id; const t = $('txt').value;
   if (t.trim()) DRAFTS[id] = t.slice(0, 4096); else delete DRAFTS[id];
   clearTimeout(draftT); draftT = setTimeout(() => { try { localStorage.setItem('tsg-drafts', JSON.stringify(DRAFTS)); } catch (e) { /* quota */ } }, 250);
 }
@@ -111,6 +111,7 @@ function applyTheme() {
   root.dataset.p = t.p; root.dataset.m = t.m; root.style.setProperty('--fs', t.fs + 'px');
   document.querySelector('meta[name=theme-color]').content = THEME_BG[t.p][t.m === 'dark' ? 0 : 1];
   try { localStorage.setItem('tsg-theme', JSON.stringify(t)); } catch (e) { /* private mode */ }
+  if (typeof applyWall === 'function' && S.chat) applyWall();
 }
 
 /* ---------- auth ---------- */
@@ -159,6 +160,7 @@ async function start() {
   const { data: me, error } = await sb.from('tsg_profiles').select('*').eq('id', session.user.id).single();
   if (error || !me) { await sb.auth.signOut(); show('auth'); return; }
   S.me = me;
+  if (LOCK) { $('chats').innerHTML = ''; await lockScreen(); }
   S.pushOn = (await pushState().catch(() => ({ on: false }))).on;
   try { S.chats = JSON.parse(localStorage.getItem('tsg-chats') || '[]'); } catch (e) { S.chats = []; }
   show('home'); renderSettings(); renderPushBanner();
@@ -271,7 +273,7 @@ async function openChat(id, peer) {
   $('cAv').outerHTML = (isSaved ? savedAvatar(40) : avatar(peer, 'width:40px;height:40px;font-size:16px')).replace('<div class="av', '<div id="cAv" class="av');
   $('cName').textContent = isSaved ? 'Saqlanganlar' : (c ? chatTitle(c) : peer.name);
   $('blockbar').classList.toggle('hide', !c?.i_blocked); $('comp').classList.toggle('hide', !!c?.i_blocked);
-  setReply(null); chatStatus(); closeMsgSearch();
+  S.edit = null; setReply(null); chatStatus(); closeMsgSearch(); applyWall();
   $('txt').value = DRAFTS[id] || ''; autoGrow(); updateSendBtn();
   const cached = S.msgCache.get(id);
   if (cached) { S.msgs = cached.slice(); renderMsgs(true); } else $('msgs').innerHTML = skeletonMsgs();
@@ -291,7 +293,7 @@ async function openChat(id, peer) {
   if (!same || rxChanged) renderMsgs(!same);
   markRead();
 }
-function closeChat() { saveDraft(); closeMsgSearch(); sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
+function closeChat() { cancelEdit(); closeChatMenu(); saveDraft(); closeMsgSearch(); sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
 async function markRead() {
   if (!S.chat) return;
   if (!S.msgs.some((m) => m.sender !== S.me.id && !m.read_at)) return;
@@ -301,9 +303,26 @@ async function markRead() {
 function skeletonMsgs() {
   return [62, 40, 70, 48, 55, 36].map((w, i) => `<div class="m skel${i % 2 ? ' me' : ''}" style="width:${w}%"></div>`).join('');
 }
+function alive(m) { return !m.expires_at || new Date(m.expires_at).getTime() > Date.now(); }
+const TTL_LBL = { 3600: '1 soat', 86400: '1 kun', 604800: '1 hafta' };
+function sysText(m) {
+  const who = m.sender === S.me.id ? 'Siz' : esc(senderName(m));
+  const t = Number(String(m.body || '').split(':')[1]) || 0;
+  return t ? `${who} o'chib ketadigan xabarlarni yoqdi: ${TTL_LBL[t] || ''}`.replace('Siz o\'chib ketadigan xabarlarni yoqdi', 'Siz o\'chib ketadigan xabarlarni yoqdingiz')
+    : `${who} o'chib ketadigan xabarlarni o'chir${m.sender === S.me.id ? 'dingiz' : 'di'}`;
+}
+function sweepExpired() {
+  if (!S.chat) return;
+  for (const m of S.msgs) {
+    if (alive(m)) continue;
+    const el = $('msgs').querySelector(`[data-k="${m.id}"]`);
+    if (el && !el.classList.contains('gone')) { el.classList.add('gone'); setTimeout(() => el.remove(), 400); }
+  }
+}
+setInterval(sweepExpired, 10000);
 function renderMsgs(scroll) {
   const box = $('msgs'); let last = ''; let html = '';
-  for (const m of S.msgs) {
+  for (const m of S.msgs.filter(alive)) {
     const d = new Date(m.created_at).toDateString();
     if (d !== last) { html += `<div class="day">${dayLabel(m.created_at)}</div>`; last = d; }
     html += msgHtml(m);
@@ -312,6 +331,7 @@ function renderMsgs(scroll) {
   if (scroll) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
 }
 function appendMsg(m) {
+  if (!alive(m)) return;
   const box = $('msgs');
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160 || m.sender === S.me.id;
   const prev = S.msgs[S.msgs.length - 2];
@@ -324,6 +344,7 @@ function appendMsg(m) {
 function ticks(m) { return m.sender !== S.me.id || S.chat?.isSaved ? '' : (m.pending ? ' <svg class="tk"><use href="#l-clock"/></svg>' : (m.read_at ? ' <svg class="tk"><use href="#l-ticks"/></svg>' : ' <svg class="tk"><use href="#l-tick"/></svg>')); }
 function msgHtml(m) {
   let h = msgCore(m);
+  if (m.kind === 'sys') return h;
   const q = m.reply_to ? quoteHtml(m.reply_to) : '';
   const rx = rxHtml(m.id);
   if (q) h = h.replace(/^(<div [^>]*>)/, `$1${q}`);
@@ -372,7 +393,31 @@ function heartBurst(el) {
   document.body.appendChild(h); setTimeout(() => h.remove(), 750);
 }
 /* reply */
+function rerenderMsg(x) {
+  const el = $('msgs').querySelector(`[data-k="${x.id}"]`); if (!el) return;
+  el.outerHTML = msgHtml(x); hydrate($('msgs'));
+  const n = $('msgs').querySelector(`[data-k="${x.id}"]`); n?.classList.add('flash');
+}
+function setEdit(m) {
+  setReply(null); S.edit = m;
+  const bar = $('rbar');
+  bar.innerHTML = `${lic('pen')}<div class="bar"><b>Tahrirlash</b><span>${esc(String(m.body).slice(0, 90))}</span></div><button class="ib" id="rbarX">${lic('x')}</button>`;
+  bar.classList.remove('hide', 'rin'); void bar.offsetWidth; bar.classList.add('rin');
+  $('rbarX').onclick = cancelEdit;
+  $('txt').value = m.body; autoGrow(); updateSendBtn(); $('txt').focus();
+}
+function cancelEdit() { if (!S.edit) return; S.edit = null; $('rbar').classList.add('hide'); $('txt').value = (S.chat && DRAFTS[S.chat.id]) || ''; autoGrow(); updateSendBtn(); }
+async function doEdit() {
+  const m = S.edit; const t = $('txt').value.trim(); if (!m || !t) return;
+  S.edit = null; $('rbar').classList.add('hide'); $('txt').value = (DRAFTS[S.chat?.id]) || ''; autoGrow(); updateSendBtn();
+  if (t === m.body) return;
+  const old = { body: m.body, edited_at: m.edited_at };
+  m.body = t.slice(0, 4096); m.edited_at = new Date().toISOString(); rerenderMsg(m);
+  const { error } = await sb.rpc('tsg_edit_message', { p_id: m.id, p_body: m.body });
+  if (error) { Object.assign(m, old); rerenderMsg(m); toast(/too old/.test(error.message) ? '48 soatdan eski xabarni tahrirlab bo\'lmaydi' : 'Tahrirlab bo\'lmadi'); }
+}
 function setReply(m) {
+  if (m && S.edit) cancelEdit();
   S.reply = m || null;
   const bar = $('rbar');
   if (!m) { bar.classList.add('hide'); return; }
@@ -421,12 +466,14 @@ function typingBubble() {
   if (near) box.scrollTo({ top: box.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' });
 }
 function msgCore(m) {
-  const me = m.sender === S.me.id; const meta = `<span class="meta">${hhmm(m.created_at)}${ticks(m)}</span>`;
+  if (m.kind === 'sys') return `<div class="sysm" data-k="${m.id}">${lic('timer', 'tiny')}${sysText(m)}</div>`;
+  const me = m.sender === S.me.id;
+  const meta = `<span class="meta">${m.expires_at ? lic('timer', 'mt') : ''}${m.edited_at ? '<em>tahrirlangan</em> ' : ''}${hhmm(m.created_at)}${ticks(m)}</span>`;
   const cls = `m${me ? ' me' : ''}${m.pending ? ' up' : ''}`; const k = `data-k="${m.id}"`;
   const mt = m.meta || {}; const path = esc(m.media_path || ''); const src = m.localUrl ? ` src="${m.localUrl}"` : '';
   if (mt.from && S.chat?.isSaved) return msgHtml({ ...m, meta: { ...mt, from: undefined } }).replace(/^(<div [^>]*>)/, `$1<div class="fwd">↪ ${esc(mt.from)}</div>`);
   switch (m.kind) {
-    case 'photo': return `<div class="${cls} media" ${k}><img class="ph" data-path="${path}"${src} alt="" style="aspect-ratio:${mt.w || 4}/${mt.h || 3}">${meta}</div>`;
+    case 'photo': return `<div class="${cls} media" ${k}><img class="ph" data-path="${path}"${src} alt="" style="aspect-ratio:${mt.w || 4}/${mt.h || 3}">${m.body ? `<div class="capt">${linkify(m.body)}${meta}</div>` : meta}</div>`;
     case 'video': return `<div class="${cls} media" ${k}><video class="vd" data-path="${path}"${src} playsinline controls preload="metadata"></video>${meta}</div>`;
     case 'square': return `<div class="${cls} sq" ${k}><div class="sqwrap"><video class="sqv" data-path="${path}"${src} playsinline loop muted preload="metadata"></video><span class="dur">${fmtDur(mt.dur)}</span></div>${meta}</div>`;
     case 'voice': return `<div class="${cls}" ${k}><div class="voice" data-path="${path}" data-dur="${mt.dur || 0}"><button class="pl"><svg width="20" height="20"><use href="#i-play"/></svg></button><div><div class="wave">${waveBars(m.id)}</div><small>${fmtDur(mt.dur)}</small></div><button class="spd">${fmtSpd()}</button></div>${meta}</div>`;
@@ -517,6 +564,7 @@ function replaceTemp(temp, real) {
   if (el) { el.outerHTML = msgHtml(real); hydrate($('msgs')); }
 }
 function sendText() {
+  if (S.edit) { doEdit(); return; }
   const t = $('txt').value.trim(); if (!t) return;
   $('txt').value = ''; autoGrow(); updateSendBtn(); saveDraft();
   sendMessage('text', t.slice(0, 4096));
@@ -534,11 +582,11 @@ async function sendFiles(files) {
     }
   }
 }
-function shrinkImage(f) {
+function shrinkImage(f, max = 1600) {
   return new Promise((res) => {
     const img = new Image(); const u = URL.createObjectURL(f);
     img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const k = Math.min(1, max / Math.max(img.width, img.height));
       const w = Math.round(img.width * k); const h = Math.round(img.height * k);
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       c.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(u);
@@ -639,6 +687,7 @@ function viewPhoto(img) { $('vBody').innerHTML = `<img src="${img.src}" alt="">`
 function subscribe() {
   sb.channel('tsg-live')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tsg_messages' }, ({ new: m }) => {
+      if (m.kind === 'sys') { const cc = S.chats.find((x) => x.id === m.chat_id); if (cc) cc.ttl = Number(String(m.body).split(':')[1]) || 0; }
       if (m.sender !== S.me.id && S.typing.has(m.chat_id)) { clearTimeout(S.typing.get(m.chat_id)); S.typing.delete(m.chat_id); if (S.chat?.id === m.chat_id) { $('tyB')?.remove(); chatStatus(); } }
       if (S.chat?.id === m.chat_id) {
         if (!S.msgs.some((x) => x.id === m.id)) {
@@ -651,9 +700,11 @@ function subscribe() {
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tsg_messages' }, ({ new: m }) => {
       if (S.chat?.id !== m.chat_id) return;
-      const x = S.msgs.find((y) => y.id === m.id); if (!x || x.read_at === m.read_at) return;
+      const x = S.msgs.find((y) => y.id === m.id); if (!x) return;
+      if (x.body !== m.body || x.edited_at !== m.edited_at) { x.body = m.body; x.edited_at = m.edited_at; x.read_at = m.read_at; rerenderMsg(x); return; }
+      if (x.read_at === m.read_at) return;
       x.read_at = m.read_at;
-      const meta = $('msgs').querySelector(`[data-k="${m.id}"] .meta`); if (meta) meta.innerHTML = hhmm(x.created_at) + ticks(x);
+      const meta = $('msgs').querySelector(`[data-k="${m.id}"] .meta`); if (meta) meta.outerHTML = msgCore(x).match(/<span class="meta">.*?<\/span>(?=<\/div>|$)/s)?.[0] || meta.outerHTML;
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tsg_chats' }, scheduleListReload)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tsg_reactions' }, ({ eventType, new: n, old: o }) => {
@@ -831,20 +882,25 @@ async function getPinHash() {
   const { data } = await sb.from('tsg_user_secrets').select('hidden_pin').eq('user_id', S.me.id).maybeSingle();
   S.pinHash = data?.hidden_pin || null; return S.pinHash;
 }
-function pinPad(title, sub) {
+function pinPad(title, sub, opts = {}) {
   return new Promise((res) => {
     const pp = $('pinpad'); let v = ''; clearTimeout(pp.hideT);
     $('pinTitle').textContent = title; $('pinSub').textContent = sub;
-    $('pinPad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, 'del'].map((k) => k === '' ? '<span></span>' : `<button data-k="${k}">${k === 'del' ? lic('del') : k}</button>`).join('');
+    pp.classList.toggle('lockmode', !!opts.lock);
+    $('pinForgot').classList.toggle('hide', !opts.lock);
+    $('pinPad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, opts.fp ? 'fp' : '', 0, 'del'].map((k) => k === '' ? '<span></span>' : `<button data-k="${k}"${k === 'fp' ? ' class="fpk"' : ''}>${k === 'del' ? lic('del') : k === 'fp' ? lic('finger') : k}</button>`).join('');
     const dots = () => { $('pinDots').innerHTML = [0, 1, 2, 3].map((i) => `<i class="${i < v.length ? 'f' : ''}"></i>`).join(''); };
     dots(); pp.classList.remove('hide', 'closing', 'shake');
     const done = (val) => { pp.classList.add('closing'); pp.hideT = setTimeout(() => { pp.classList.add('hide'); pp.classList.remove('closing'); }, REDUCED ? 0 : 200); res(val); };
     $('pinPad').onclick = (e) => {
       const b = e.target.closest('[data-k]'); if (!b) return; navigator.vibrate?.(6);
+      if (b.dataset.k === 'fp') { opts.fp().then((ok) => { if (ok) done('__fp'); }); return; }
       if (b.dataset.k === 'del') v = v.slice(0, -1); else if (v.length < 4) v += b.dataset.k;
       dots(); if (v.length === 4) setTimeout(() => done(v), 120);
     };
     $('pinClose').onclick = () => done(null);
+    $('pinForgot').onclick = () => done('__forgot');
+    if (opts.fp && opts.autoFp) setTimeout(() => opts.fp().then((ok) => { if (ok) done('__fp'); }), 350);
     pp.shakeErr = () => { pp.classList.remove('shake'); void pp.offsetWidth; pp.classList.add('shake'); };
   });
 }
@@ -875,6 +931,279 @@ function closeHidden() { S.hiddenMode = false; S.hiddenUnlocked = false; renderC
 async function changePin() {
   if (await getPinHash()) { if (!(await unlockHidden())) return; S.pinHash = null; S.hiddenUnlocked = false; }
   if (await ensurePin()) toast('PIN-kod yangilandi');
+}
+
+/* chat menu: timer + wallpaper */
+function openChatMenu() {
+  if (!S.chat) return;
+  const c = S.chats.find((x) => x.id === S.chat.id); const ttl = c?.ttl || 0;
+  const m = $('chatMenu');
+  m.innerHTML = (S.chat.isSaved || c?.i_blocked || c?.blocked_me ? '' : `<div class="cmi">${lic('timer')}O'chib ketadigan xabarlar</div><div class="seg">${[[0, 'O\'chiq'], [3600, '1 soat'], [86400, '1 kun'], [604800, '1 hafta']].map(([v, l]) => `<button data-ttl="${v}" class="${v === ttl ? 'on' : ''}">${l}</button>`).join('')}</div>`)
+    + `<button class="cmi${S.chat.isSaved ? '' : ' sep'}" data-cm="wall">${lic('image')}Chat foni</button>`;
+  m.classList.remove('hide', 'on'); $('dim').classList.remove('hide');
+  requestAnimationFrame(() => { m.classList.add('on'); $('dim').classList.add('on'); });
+  S.cmenu = true;
+}
+function closeChatMenu() {
+  if (!S.cmenu) return; S.cmenu = false;
+  const m = $('chatMenu'); m.classList.remove('on'); $('dim').classList.remove('on');
+  setTimeout(() => { m.classList.add('hide'); if (!S.ctx && !S.mmenu) $('dim').classList.add('hide'); }, REDUCED ? 0 : 180);
+}
+async function setTtl(v) {
+  const c = S.chats.find((x) => x.id === S.chat?.id); if (!c || c.ttl === v) { closeChatMenu(); return; }
+  closeChatMenu();
+  const prev = c.ttl; c.ttl = v;
+  const { error } = await sb.rpc('tsg_set_ttl', { p_chat: c.id, p_ttl: v });
+  if (error) { c.ttl = prev; toast('O\'zgartirib bo\'lmadi'); return; }
+  toast(v ? `Yangi xabarlar ${TTL_LBL[v]}dan keyin o'chib ketadi` : 'O\'chib ketadigan xabarlar o\'chirildi');
+}
+const WALL_PAL = {
+  green: { dark: ['#0b1712', '#3ec28f', '#1d6b8a', '#e6c35a'], light: ['#eaf4ef', '#2f9e72', '#2a7fa8', '#c9a227'] },
+  gold: { dark: ['#120e07', '#d8b25a', '#8a5a1d', '#f3e1a8'], light: ['#f7f0e1', '#b68b2c', '#8a5a1d', '#d8b25a'] },
+  ocean: { dark: ['#071422', '#3fa9f5', '#8a5cf6', '#3ec2c2'], light: ['#e8f1fb', '#2f86d8', '#7a4fe0', '#2aa6a6'] },
+  silver: { dark: ['#111214', '#c9ced6', '#6b7280', '#9aa4b2'], light: ['#f3f4f6', '#6b7280', '#9aa4b2', '#c9ced6'] },
+  neon: { dark: ['#07060f', '#ff2bd6', '#2bf5ff', '#8a5cff'], light: ['#f3eeff', '#d61fb3', '#12b3c2', '#7a4fe0'] },
+};
+const AL = (h, x) => h + Math.round(Math.min(1, x) * 255).toString(16).padStart(2, '0');
+const SVGU = (s) => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
+const WALLS = [
+  (g, a, b, c) => `radial-gradient(circle at 18% 22%,${AL(b, .55)},transparent 55%),radial-gradient(circle at 82% 72%,${AL(a, .45)},transparent 50%),${g}`,
+  (g, a) => `linear-gradient(160deg,${AL(a, .3)},transparent 65%),${g}`,
+  (g, a, b) => `linear-gradient(180deg,transparent 20%,${AL(b, .4)}),${g}`,
+  (g, a) => `radial-gradient(${AL(a, .35)} 1.3px,transparent 1.9px) 0 0/22px 22px,${g}`,
+  (g, a) => `linear-gradient(${AL(a, .12)} 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,${AL(a, .12)} 1px,transparent 1px) 0 0/28px 28px,${g}`,
+  (g, a) => `repeating-linear-gradient(135deg,${AL(a, .08)} 0 14px,transparent 14px 28px),${g}`,
+  (g, a) => `${SVGU(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='40'><path d='M0 20 Q15 5 30 20 T60 20 T90 20 T120 20' fill='none' stroke='${a}' stroke-opacity='.3' stroke-width='2'/></svg>`)} 0 0/120px 40px,${g}`,
+  (g, a) => `repeating-radial-gradient(circle at 50% 115%,${AL(a, .12)} 0 2px,transparent 2px 26px),${g}`,
+  (g, a, b, c) => `conic-gradient(from 210deg at 70% 30%,${AL(a, .32)},${AL(b, .26)},${AL(c, .2)},${AL(a, .32)}),${g}`,
+  (g, a, b, c) => `radial-gradient(circle at 0 0,${AL(a, .45)},transparent 45%),radial-gradient(circle at 100% 100%,${AL(c, .38)},transparent 45%),${g}`,
+  (g, a, b, c) => `radial-gradient(circle at 15% 85%,${AL(a, .4)},transparent 40%),radial-gradient(circle at 85% 15%,${AL(b, .45)},transparent 40%),radial-gradient(circle at 55% 50%,${AL(c, .22)},transparent 45%),${g}`,
+  (g, a, b) => `repeating-linear-gradient(45deg,${AL(a, .1)} 0 1px,transparent 1px 13px),repeating-linear-gradient(-45deg,${AL(b, .1)} 0 1px,transparent 1px 13px),${g}`,
+  (g, a) => `${SVGU(`<svg xmlns='http://www.w3.org/2000/svg' width='40' height='24'><path d='M0 18 L10 8 L20 18 L30 8 L40 18' fill='none' stroke='${a}' stroke-opacity='.22' stroke-width='2'/></svg>`)} 0 0/40px 24px,${g}`,
+  (g, a, b) => `${SVGU(`<svg xmlns='http://www.w3.org/2000/svg' width='60' height='52'><path d='M30 4 L56 48 L4 48 Z' fill='${a}' fill-opacity='.07' stroke='${b}' stroke-opacity='.18'/></svg>`)} 0 0/60px 52px,${g}`,
+  (g, a) => `radial-gradient(ellipse at 50% 40%,${AL(a, .22)},transparent 70%),${g}`,
+];
+let WALLSET = {}; try { WALLSET = JSON.parse(localStorage.getItem('tsg-wall') || '{}'); } catch (e) { WALLSET = {}; }
+function wallCss(i) {
+  const pal = WALL_PAL[S.theme.p] || WALL_PAL.green; const [g, a, b, c] = pal[S.theme.m === 'light' && S.theme.p !== 'neon' ? 'light' : 'dark'];
+  return WALLS[i](g, a, b, c);
+}
+function applyWall() {
+  const box = $('msgs'); const w = S.chat ? WALLSET[S.chat.id] : undefined;
+  if (w === undefined || w === null) { box.style.background = ''; $('chat').classList.remove('haswall'); return; }
+  if (w === 'img') {
+    let d = null; try { d = localStorage.getItem('tsg-wallimg-' + S.chat.id); } catch (e) { d = null; }
+    if (!d) { box.style.background = ''; $('chat').classList.remove('haswall'); return; }
+    box.style.background = `url("${d}") center/cover no-repeat fixed`;
+  } else box.style.background = wallCss(Number(w));
+  $('chat').classList.add('haswall');
+}
+function setWall(v) {
+  if (!S.chat) return;
+  if (v === null) delete WALLSET[S.chat.id]; else WALLSET[S.chat.id] = v;
+  try { localStorage.setItem('tsg-wall', JSON.stringify(WALLSET)); } catch (e) { /* quota */ }
+  applyWall();
+  $('wallBox').querySelectorAll('[data-w]').forEach((t) => t.classList.toggle('on', t.dataset.w === String(v)));
+}
+function openWallPicker() {
+  const cur = S.chat ? WALLSET[S.chat.id] : undefined;
+  $('wallBox').innerHTML = `<div class="shhd"><b>Chat foni</b><button class="ib" id="wallX">${lic('x')}</button></div><div class="wgrid">`
+    + `<button class="wt def${cur === undefined ? ' on' : ''}" data-w="null"><span>Standart</span></button>`
+    + WALLS.map((f, i) => `<button class="wt${String(cur) === String(i) ? ' on' : ''}" data-w="${i}" style='background:${wallCss(i)}'></button>`).join('')
+    + `<button class="wt own${cur === 'img' ? ' on' : ''}" data-w="img">${lic('image')}<span>O'z rasmim</span></button></div>`;
+  $('wall').classList.remove('hide');
+}
+function closeWall() { $('wall').classList.add('closing'); setTimeout(() => { $('wall').classList.add('hide'); $('wall').classList.remove('closing'); }, REDUCED ? 0 : 200); }
+async function ownWall(f) {
+  const { blob } = await shrinkImage(f, 1280);
+  const d = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  try { localStorage.setItem('tsg-wallimg-' + S.chat.id, d); } catch (e) { toast('Rasm juda katta, boshqasini tanlang'); return; }
+  setWall('img');
+}
+
+/* app lock */
+let LOCK = null; try { LOCK = JSON.parse(localStorage.getItem('tsg-lock') || 'null'); } catch (e) { LOCK = null; }
+function saveLock() { try { if (LOCK) localStorage.setItem('tsg-lock', JSON.stringify(LOCK)); else localStorage.removeItem('tsg-lock'); } catch (e) { /* ignore */ } }
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+async function lockHash(pin) { return sha(`tsg-lock:${LOCK?.s || ''}:${pin}`); }
+async function bioAvailable() { try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; } }
+async function bioCreate() {
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'TsunamiGram', id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: S.me?.username || 'tsunami', displayName: S.me?.name || 'TsunamiGram' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000,
+    } });
+    return cred ? b64(cred.rawId) : null;
+  } catch (e) { return null; }
+}
+async function bioCheck() {
+  if (!LOCK?.cred) return false;
+  try {
+    const r = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(LOCK.cred) }], userVerification: 'required', timeout: 60000 } });
+    return !!r;
+  } catch (e) { return false; }
+}
+let locking = false;
+async function lockScreen() {
+  if (!LOCK || locking) return; locking = true; document.body.classList.add('locked');
+  let first = true;
+  for (;;) {
+    const v = await pinPad('TsunamiGram', 'PIN-kodni kiriting', { lock: true, fp: LOCK.cred ? bioCheck : null, autoFp: first }); first = false;
+    if (v === '__fp' || (v && v !== '__forgot' && await lockHash(v) === LOCK.h)) break;
+    if (v === '__forgot') {
+      if (await askConfirm('PIN-kodni unutdingizmi?', 'Hisobdan chiqasiz. Qayta kirganingizda yangi qulf o\'rnatasiz. Xabarlaringiz serverda saqlanadi.', 'Hisobdan chiqish', true)) {
+        LOCK = null; saveLock(); await sb.auth.signOut(); location.reload(); return;
+      }
+      continue;
+    }
+    navigator.vibrate?.([30, 40, 30]); $('pinpad').shakeErr?.(); toast('PIN noto\'g\'ri');
+  }
+  locking = false; document.body.classList.remove('locked');
+}
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (!LOCK) return;
+  if (document.hidden) { hiddenAt = Date.now(); document.body.classList.add('shield'); return; }
+  document.body.classList.remove('shield');
+  if (hiddenAt && Date.now() - hiddenAt >= (LOCK.d || 0)) lockScreen();
+});
+const DELAYS = [[0, 'Darhol'], [60000, '1 daqiqa'], [300000, '5 daqiqa']];
+function lockLabel() { return LOCK ? (DELAYS.find((x) => x[0] === LOCK.d)?.[1] || 'Yoqilgan') : 'O\'chiq'; }
+function pickModal(title, sub, items) {
+  return new Promise((res) => {
+    openModal(`<h3>${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}<div class="plist">${items.map(([v, l, cls]) => `<button class="pi ${cls || ''}" data-v="${v}">${l}</button>`).join('')}</div><div class="acts"><button class="ghost" data-v="__x">Yopish</button></div>`);
+    $('dlg').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; closeModal(); res(b.dataset.v === '__x' ? null : b.dataset.v); };
+  });
+}
+async function setupLockPin() {
+  const p1 = await pinPad('Ilova qulfi', '4 xonali PIN-kod o\'rnating'); if (!p1) return false;
+  const p2 = await pinPad('PIN-kodni takrorlang', 'Xuddi shu 4 raqamni kiriting'); if (!p2) return false;
+  if (p1 !== p2) { toast('PIN-kodlar mos kelmadi'); return false; }
+  const s = b64(crypto.getRandomValues(new Uint8Array(12)));
+  LOCK = { ...(LOCK || { d: 60000 }), s }; LOCK.h = await lockHash(p1); saveLock(); return true;
+}
+async function lockSettings() {
+  if (!LOCK) {
+    if (!(await setupLockPin())) return;
+    const d = await pickModal('Qachon qulflansin?', 'Ilovadan chiqqaningizdan keyin', DELAYS.map(([v, l]) => [v, l, v === 60000 ? 'on' : '']));
+    LOCK.d = d === null ? 60000 : Number(d);
+    if (await bioAvailable() && await askConfirm('Barmoq izi', 'Ilovani barmoq izi bilan ham ochaymi?', 'Yoqish')) {
+      const id = await bioCreate(); if (id) LOCK.cred = id; else toast('Barmoq izi ulanmadi, PIN ishlaydi');
+    }
+    saveLock(); renderSettings(); toast('Ilova qulfi yoqildi'); return;
+  }
+  const v = await pinPad('Ilova qulfi', 'Joriy PIN-kodni kiriting', { fp: LOCK.cred ? bioCheck : null });
+  if (!v) return;
+  if (v !== '__fp' && await lockHash(v) !== LOCK.h) { toast('PIN noto\'g\'ri'); return; }
+  const bio = await bioAvailable();
+  const act = await pickModal('Ilova qulfi', 'Qachon qulflanishi: ' + lockLabel(), [
+    ...DELAYS.map(([d, l]) => [`d:${d}`, l, d === LOCK.d ? 'on' : '']),
+    ...(bio ? [[LOCK.cred ? 'bio-off' : 'bio-on', LOCK.cred ? 'Barmoq izini o\'chirish' : 'Barmoq izini yoqish']] : []),
+    ['pin', 'PIN-kodni o\'zgartirish'], ['off', 'Qulfni o\'chirish', 'danger']]);
+  if (!act) return;
+  if (act.startsWith('d:')) { LOCK.d = Number(act.slice(2)); toast('Saqlandi'); }
+  if (act === 'bio-on') { const id = await bioCreate(); if (id) { LOCK.cred = id; toast('Barmoq izi yoqildi'); } else toast('Barmoq izi ulanmadi'); }
+  if (act === 'bio-off') { delete LOCK.cred; toast('Barmoq izi o\'chirildi'); }
+  if (act === 'pin') { if (await setupLockPin()) toast('PIN-kod yangilandi'); }
+  if (act === 'off') { LOCK = null; toast('Ilova qulfi o\'chirildi'); }
+  saveLock(); renderSettings();
+}
+
+/* photo editor */
+const ED = { cv: null, mode: '', color: '#ff5d7a', undo: [], file: null, res: null, crop: null };
+const ED_COLORS = ['#ffffff', '#ff5d7a', '#ffd34d', '#3ec28f', '#3f8cff', '#000000'];
+function edSnap() { const c = document.createElement('canvas'); c.width = ED.cv.width; c.height = ED.cv.height; c.getContext('2d').drawImage(ED.cv, 0, 0); ED.undo.push(c); if (ED.undo.length > 10) ED.undo.shift(); $('edUndo').disabled = false; }
+function edRestore(c) { ED.cv.width = c.width; ED.cv.height = c.height; ED.cv.getContext('2d').drawImage(c, 0, 0); }
+function openEditor(file) {
+  return new Promise((res) => {
+    const img = new Image(); const u = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(u);
+      const sc = Math.min(1, 2048 / Math.max(img.width, img.height));
+      const cv = $('edC'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      Object.assign(ED, { cv, mode: '', undo: [], file, res, crop: null });
+      $('edUndo').disabled = true; $('edCap').value = '';
+      $('edColors').innerHTML = ED_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === ED.color ? 'on' : ''}"></button>`).join('');
+      edMode(''); $('imged').classList.remove('hide', 'closing');
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); res(null); };
+    img.src = u;
+  });
+}
+function closeEditor(val) { $('imged').classList.add('closing'); setTimeout(() => { $('imged').classList.add('hide'); $('imged').classList.remove('closing'); }, REDUCED ? 0 : 200); const r = ED.res; ED.res = null; r?.(val); }
+function edMode(m) {
+  ED.mode = ED.mode === m && m !== 'crop' ? '' : m;
+  document.querySelectorAll('#edTools [data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === ED.mode));
+  $('edColors').classList.toggle('hide', !['draw', 'text'].includes(ED.mode));
+  $('edTitle').textContent = { crop: 'Qirqish', draw: 'Chizish', text: 'Matn' }[ED.mode] || 'Tahrirlash';
+  $('edApply').classList.toggle('hide', ED.mode !== 'crop'); $('edUndo').classList.toggle('hide', ED.mode === 'crop');
+  const cr = $('edCrop');
+  if (ED.mode === 'crop') { ED.crop = { x: 0.05, y: 0.05, w: 0.9, h: 0.9 }; cr.classList.remove('hide'); edCropDraw(); } else cr.classList.add('hide');
+}
+function edBox() { const r = ED.cv.getBoundingClientRect(); const s = $('edStage').getBoundingClientRect(); return { l: r.left - s.left, t: r.top - s.top, w: r.width, h: r.height }; }
+function edCropDraw() { const b = edBox(); const c = ED.crop; Object.assign($('edCrop').style, { left: b.l + c.x * b.w + 'px', top: b.t + c.y * b.h + 'px', width: c.w * b.w + 'px', height: c.h * b.h + 'px' }); }
+function edApplyCrop() {
+  const c = ED.crop; const W = ED.cv.width; const H = ED.cv.height;
+  const x = Math.round(c.x * W); const y = Math.round(c.y * H); const w = Math.max(16, Math.round(c.w * W)); const h = Math.max(16, Math.round(c.h * H));
+  edSnap(); const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').drawImage(ED.cv, x, y, w, h, 0, 0, w, h); edRestore(t); edMode('');
+}
+function edRotate() {
+  edSnap(); const t = document.createElement('canvas'); t.width = ED.cv.height; t.height = ED.cv.width;
+  const x = t.getContext('2d'); x.translate(t.width, 0); x.rotate(Math.PI / 2); x.drawImage(ED.cv, 0, 0); edRestore(t);
+}
+function edPt(e) { const r = ED.cv.getBoundingClientRect(); return [(e.clientX - r.left) * ED.cv.width / r.width, (e.clientY - r.top) * ED.cv.height / r.height]; }
+function bindEditor() {
+  const cv = $('edC'); let drawing = false; let lastP = null;
+  cv.addEventListener('pointerdown', async (e) => {
+    if (ED.mode === 'draw') { drawing = true; edSnap(); lastP = edPt(e); cv.setPointerCapture(e.pointerId); }
+    else if (ED.mode === 'text') {
+      const p = edPt(e); const t = await askText('Matn', 'Rasm ustiga yoziladi', ''); if (!t?.trim()) return;
+      edSnap(); const x = ED.cv.getContext('2d'); const fs = Math.round(Math.max(ED.cv.width, ED.cv.height) / 16);
+      x.font = `800 ${fs}px Nunito, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = fs / 7; x.strokeStyle = ED.color === '#000000' ? '#ffffff' : 'rgba(0,0,0,.55)'; x.strokeText(t.trim(), p[0], p[1]);
+      x.fillStyle = ED.color; x.fillText(t.trim(), p[0], p[1]);
+    }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drawing) return; const p = edPt(e); const x = ED.cv.getContext('2d');
+    x.strokeStyle = ED.color; x.lineWidth = Math.max(4, Math.max(ED.cv.width, ED.cv.height) / 110); x.lineCap = 'round'; x.lineJoin = 'round';
+    x.beginPath(); x.moveTo(lastP[0], lastP[1]); x.lineTo(p[0], p[1]); x.stroke(); lastP = p;
+  });
+  ['pointerup', 'pointercancel'].forEach((ev) => cv.addEventListener(ev, () => { drawing = false; }));
+  // crop drag
+  let drag = null;
+  $('edCrop').addEventListener('pointerdown', (e) => { e.preventDefault(); drag = { h: e.target.dataset.h || 'move', x: e.clientX, y: e.clientY, c: { ...ED.crop } }; $('edCrop').setPointerCapture(e.pointerId); });
+  $('edCrop').addEventListener('pointermove', (e) => {
+    if (!drag) return; const b = edBox(); const dx = (e.clientX - drag.x) / b.w; const dy = (e.clientY - drag.y) / b.h; const c = { ...drag.c }; const MIN = 0.08;
+    if (drag.h === 'move') { c.x = Math.min(1 - c.w, Math.max(0, c.x + dx)); c.y = Math.min(1 - c.h, Math.max(0, c.y + dy)); }
+    else {
+      if (drag.h.includes('w')) { const nx = Math.min(c.x + c.w - MIN, Math.max(0, c.x + dx)); c.w += c.x - nx; c.x = nx; }
+      if (drag.h.includes('e')) c.w = Math.min(1 - c.x, Math.max(MIN, c.w + dx));
+      if (drag.h.includes('n')) { const ny = Math.min(c.y + c.h - MIN, Math.max(0, c.y + dy)); c.h += c.y - ny; c.y = ny; }
+      if (drag.h.includes('s')) c.h = Math.min(1 - c.y, Math.max(MIN, c.h + dy));
+    }
+    ED.crop = c; edCropDraw();
+  });
+  ['pointerup', 'pointercancel'].forEach((ev) => $('edCrop').addEventListener(ev, () => { drag = null; }));
+  $('edTools').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'rot') { edRotate(); if (ED.mode === 'crop') edCropDraw(); } else edMode(b.dataset.t); };
+  $('edColors').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; ED.color = b.dataset.c; $('edColors').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+  $('edUndo').onclick = () => { const c = ED.undo.pop(); if (c) edRestore(c); $('edUndo').disabled = !ED.undo.length; };
+  $('edApply').onclick = edApplyCrop;
+  $('edX').onclick = () => closeEditor(null);
+  $('edSend').onclick = () => {
+    if (ED.mode === 'crop') edApplyCrop();
+    ED.cv.toBlob((b) => { if (!b) { closeEditor(null); return; } const name = (ED.file.name || 'rasm').replace(/\.\w+$/, '') + '.jpg'; closeEditor({ file: new File([b], name, { type: 'image/jpeg' }), caption: $('edCap').value.trim() }); }, 'image/jpeg', 0.92);
+  };
+  window.addEventListener('resize', () => { if (ED.mode === 'crop') edCropDraw(); });
+}
+async function sendEdited(file) {
+  const r = await openEditor(file); if (!r) return;
+  const { blob, w, h } = await shrinkImage(r.file);
+  sendMessage('photo', r.caption ? r.caption.slice(0, 1024) : null, blob, { name: r.file.name, size: blob.size, w, h });
 }
 
 /* share from other apps */
@@ -1014,7 +1343,8 @@ function renderSettings() {
     </div>
     <div class="sec">Maxfiylik</div>
     <div class="card"><button class="it" id="hidOpen"><div class="ic" style="background:#3a4a5c"><svg class="lic"><use href="#l-lock"/></svg></div><span>Yashirin chatlar</span><em>›</em></button>
-      <button class="it" id="hidPinChange"><div class="ic" style="background:#3a4a5c"><svg class="lic"><use href="#l-pen"/></svg></div><span>Yashirin chatlar PIN-kodi</span><em>›</em></button></div>
+      <button class="it" id="hidPinChange"><div class="ic" style="background:#3a4a5c"><svg class="lic"><use href="#l-pen"/></svg></div><span>Yashirin chatlar PIN-kodi</span><em>›</em></button>
+      <button class="it" id="lockSet"><div class="ic" style="background:#2f8f6a"><svg class="lic"><use href="#l-finger"/></svg></div><span>Ilova qulfi</span><em>${lockLabel()} ›</em></button></div>
     <div class="sec">Bildirishnomalar</div>
     <div class="card"><button class="it" id="pushSw"><div class="ic" style="background:#e8743b"><svg><use href="#i-bell"/></svg></div><span>Bildirishnomalar</span><div class="sw${S.pushOn ? ' on' : ''}"></div></button>
       <button class="it" id="hideSw"><div class="ic" style="background:#5a6270"><svg><use href="#i-eye"/></svg></div><span>Matnni yashirish<br><em style="font-size:13px">Faqat "Yangi xabar" deb chiqadi</em></span><div class="sw${S.hideText ? ' on' : ''}"></div></button></div>
@@ -1032,7 +1362,7 @@ function updateSendBtn() {
   if (was && was !== now) { $('sendBtn').classList.remove('morph'); void $('sendBtn').offsetWidth; $('sendBtn').classList.add('morph'); }
   $('sendBtn').dataset.mode = now;
   const has = $('txt').value.trim().length > 0;
-  $('sendBtn').innerHTML = `<svg><use href="#i-${has ? 'send' : (S.mode === 'square' ? 'cam' : 'mic')}"/></svg>`;
+  $('sendBtn').innerHTML = S.edit && has ? '<svg class="lic" style="stroke-width:2.4"><use href="#l-tick"/></svg>' : `<svg><use href="#i-${has ? 'send' : (S.mode === 'square' ? 'cam' : 'mic')}"/></svg>`;
   $('modeBtn').classList.toggle('hide', has);
   $('modeBtn').innerHTML = `<svg><use href="#i-${S.mode === 'square' ? 'mic' : 'cam'}"/></svg>`;
 }
@@ -1055,6 +1385,7 @@ $('home').addEventListener('click', (e) => {
   if (e.target.closest('#darkSw')) { S.theme.m = S.theme.m === 'dark' ? 'light' : 'dark'; applyTheme(); renderSettings(); return; }
   if (e.target.closest('#hidOpen')) { openHidden(); return; }
   if (e.target.closest('#hidPinChange')) { changePin(); return; }
+  if (e.target.closest('#lockSet')) { lockSettings(); return; }
   if (e.target.closest('#pushSw')) {
     (async () => { if (S.pushOn) { await disablePush(); S.pushOn = false; } else S.pushOn = await enablePush(); renderSettings(); renderPushBanner(); })();
     return;
@@ -1089,7 +1420,10 @@ $('modeBtn').onclick = () => { S.mode = S.mode === 'voice' ? 'square' : 'voice';
 $('recCancel').onclick = () => stopRec(false);
 $('recSend').onclick = () => stopRec(true);
 $('attach').onclick = () => $('fileIn').click();
-$('fileIn').onchange = (e) => { sendFiles([...e.target.files]); e.target.value = ''; };
+$('fileIn').onchange = (e) => {
+  const fs = [...e.target.files]; e.target.value = '';
+  if (fs.length === 1 && fs[0].type.startsWith('image/') && !/gif|svg/.test(fs[0].type)) sendEdited(fs[0]); else sendFiles(fs);
+};
 $('msgs').addEventListener('click', (e) => {
   const qq = e.target.closest('.q[data-goto]'); if (qq) { gotoMsg(Number(qq.dataset.goto)); return; }
   const chip = e.target.closest('.chip[data-rx]'); if (chip) { setReaction(msgOf(chip), chip.dataset.rx); return; }
@@ -1105,7 +1439,7 @@ $('msgs').addEventListener('contextmenu', (e) => { const m = msgOf(e.target); if
 $('msgs').addEventListener('dblclick', (e) => { if ('ontouchstart' in window) return; const m = msgOf(e.target); if (m && !e.target.closest('.chip,.q,.voice,.file,video')) { setReaction(m, '❤️'); heartBurst(e.target.closest('[data-k]')); } });
 let sw = null; let lastTap = { id: null, t: 0 };
 $('msgs').addEventListener('touchstart', (e) => {
-  const m = msgOf(e.target); if (!m) return;
+  const m = msgOf(e.target); if (!m || m.kind === 'sys') return;
   const el = e.target.closest('[data-k]'); const t = e.touches[0];
   sw = { m, el, x: t.clientX, y: t.clientY, dx: 0, lock: null, moved: false, ui: !!e.target.closest('.chip,.q,.voice,.file,video,img,a') };
   pressT = setTimeout(() => { pressT = 0; if (!sw?.moved) { sw = null; openMsgMenu(m); } }, 450);
@@ -1140,6 +1474,7 @@ const swEnd = () => {
 $('msgs').addEventListener('touchend', swEnd); $('msgs').addEventListener('touchcancel', swEnd);
 /* message long-press menu */
 function openMsgMenu(m) {
+  if (m.kind === 'sys') return;
   const el = $('msgs').querySelector(`[data-k="${m.id}"]`); if (!el) return;
   navigator.vibrate?.(12);
   const r = el.getBoundingClientRect(); const me = m.sender === S.me.id;
@@ -1153,6 +1488,7 @@ function openMsgMenu(m) {
   if (!S.chat?.isSaved) acts.push(['reply', 'reply', 'Javob berish']);
   if (!S.chat?.isSaved) acts.push(['save', 'star', 'Saqlanganlarga qo\'shish']);
   if (m.kind === 'text') acts.push(['copy', 'copy', 'Nusxa olish']);
+  if (me && m.kind === 'text' && !m.pending && Date.now() - new Date(m.created_at).getTime() < 48 * 3600e3) acts.push(['edit', 'pen', 'Tahrirlash']);
   const mn = $('cmenu'); mn.innerHTML = acts.map(([a, ic, t], k) => `<button data-ma="${a}" style="transition-delay:${50 + k * 30}ms">${lic(ic)}${t}</button>`).join('');
   document.body.append(lift, pk); el.style.visibility = 'hidden';
   $('dim').classList.remove('hide'); requestAnimationFrame(() => { $('dim').classList.add('on'); lift.classList.add('up'); });
@@ -1180,6 +1516,7 @@ document.addEventListener('click', (e) => {
   closeMsgMenu(() => {
     if (em) setReaction(m, em.dataset.e);
     if (ma?.dataset.ma === 'reply') setReply(m);
+    if (ma?.dataset.ma === 'edit') setEdit(m);
     if (ma?.dataset.ma === 'save') saveToSaved(m);
     if (ma?.dataset.ma === 'copy') navigator.clipboard?.writeText(m.body || '').then(() => toast('Nusxa olindi')).catch(() => {});
   });
@@ -1196,10 +1533,15 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.openCh
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') show('auth'); });
 
 $('cmenu').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b && S.ctx) ctxAction(b.dataset.a); };
-$('dim').onclick = () => { if (!S.mmenu) closeCtx(); };
+$('dim').onclick = () => { if (S.cmenu) { closeChatMenu(); return; } if (!S.mmenu) closeCtx(); };
 $('hidBack').onclick = closeHidden;
 $('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
 bindLongPress(); bindPull();
+bindEditor();
+$('cMore').onclick = openChatMenu;
+$('chatMenu').onclick = (e) => { const t = e.target.closest('[data-ttl]'); if (t) { setTtl(Number(t.dataset.ttl)); return; } if (e.target.closest('[data-cm="wall"]')) { closeChatMenu(); setTimeout(openWallPicker, 120); } };
+$('wall').onclick = (e) => { if (e.target.closest('#wallX') || e.target.id === 'wall') { closeWall(); return; } const t = e.target.closest('[data-w]'); if (!t) return; const v = t.dataset.w; if (v === 'img') { $('wallIn').click(); return; } setWall(v === 'null' ? null : Number(v)); };
+$('wallIn').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) ownWall(f); };
 $('msBtn').onclick = openMsgSearch; $('msClose').onclick = closeMsgSearch;
 $('msq').oninput = () => { clearTimeout(msT); msT = setTimeout(runMsgSearch, 300); };
 $('msq').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); if (msRes.length) gotoResult(0); } };
