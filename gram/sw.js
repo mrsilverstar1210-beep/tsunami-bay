@@ -1,5 +1,5 @@
 const CACHE = 'tsg-v3';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'style.css', 'themes.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192x192.png', 'icons/emblem.png', 'icons/wordmark.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
