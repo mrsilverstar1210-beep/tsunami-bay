@@ -81,6 +81,7 @@ function chatStatus() {
   const c = S.chats.find((x) => x.id === S.chat.id);
   if (S.chat.isSaved) { $('cStat').innerHTML = 'faqat siz ko\'rasiz'; return; }
   if (c?.i_blocked) { $('cStat').innerHTML = 'bloklangan'; return; }
+  if (c?.is_bot || S.chat.peer?.is_bot) { $('cStat').innerHTML = 'bot'; return; }
   if (S.chat.kind !== 'direct') {
     const ty = [...S.gtyping.keys()].map((u) => S.members.get(u)?.name).filter(Boolean);
     if (ty.length) { $('cStat').innerHTML = `<span class="tyst">${esc(ty.slice(0, 2).join(', '))} yozmoqda<span class="tdots"><i></i><i></i><i></i></span></span>`; return; }
@@ -231,7 +232,7 @@ function renderChats() {
       : (c.kind === 'group' && c.sender_name && c.last_text && !String(c.last_text).startsWith('⏱') ? `<span style="color:var(--tx)">${esc(c.sender_name)}: </span>` : '');
     const badge = Number(c.unread) ? `<div class="badge">${c.unread}</div>` : (c.pinned ? lic('pin', 'pinmark') : '');
     const sub = c.i_blocked ? `${lic('block', 'tiny')}Bloklangan` : (draftHtml(c.id) || `${mine}${c.last_text ? previewHtml(c.last_text) : '@' + esc(c.username)}`);
-    const kic = c.kind === 'channel' ? lic('mega', 'kic') : c.kind === 'group' ? lic('users', 'kic') : '';
+    const kic = c.kind === 'channel' ? lic('mega', 'kic') : c.kind === 'group' ? lic('users', 'kic') : c.is_bot ? lic('bot', 'kic') : '';
     return `<button class="row" data-chat="${c.id}"><div class="${locked ? 'lockav' : ''}">${avatar(p)}</div><div class="mid"><div class="t1"><b class="tn">${kic}${esc(chatTitle(c))}</b><span>${c.last_text ? listTime(c.last_at) : ''}</span></div>`
       + `<div class="t2"><i>${sub}</i>${badge}</div></div></button>`;
   };
@@ -261,11 +262,11 @@ async function search(q) {
   q = q.trim().replace(/^@/, '').toLowerCase();
   if (q.length < 2) { box.innerHTML = ''; return; }
   const safe = q.replace(/[%,()*\\]/g, '');
-  const { data } = await sb.from('tsg_profiles').select('id,username,name,color')
+  const { data } = await sb.from('tsg_profiles').select('id,username,name,color,is_bot')
     .or(`username.ilike.%${safe}%,name.ilike.%${safe}%`).neq('id', S.me.id).limit(20);
   if ($('q').value.trim().replace(/^@/, '').toLowerCase() !== q) return;
   box.innerHTML = '<div class="sec">Foydalanuvchilar</div>' + (data?.length ? data.map((p) =>
-    `<button class="row" data-user="${p.id}">${avatar(p)}<div class="mid"><div class="t1">${esc(p.name)}</div><div class="t2"><i>@${esc(p.username)}</i></div></div></button>`).join('')
+    `<button class="row" data-user="${p.id}">${avatar(p)}<div class="mid"><div class="t1"><b class="tn">${p.is_bot ? lic('bot', 'kic') : ''}${esc(p.name)}</b></div><div class="t2"><i>@${esc(p.username)}${p.is_bot ? ' · bot' : ''}</i></div></div></button>`).join('')
     : '<div class="empty" style="padding:20px">Hech kim topilmadi</div>');
   S.found = data || [];
   const { data: ch } = await sb.rpc('tsg_find_channels', { q });
@@ -319,6 +320,7 @@ async function openChat(id, peer) {
   S.msgs = fresh; S.msgCache.set(id, fresh);
   if (!same || rxChanged) renderMsgs(!same);
   if (kind === 'channel') channelViews(id);
+  setBotStart();
   if (!S.chat.preview) markRead();
 }
 function closeChat() { groupTyping(null); closeInfo(); cancelEdit(); closeChatMenu(); saveDraft(); closeMsgSearch(); sendTyping(true); setReply(null); if (S.chat) S.msgCache.set(S.chat.id, S.msgs.filter((m) => !m.pending)); S.chat = null; stopAudio(); show('home'); loadChats(); }
@@ -380,6 +382,10 @@ function appendMsg(m) {
   if (near) requestAnimationFrame(() => { box.scrollTo({ top: box.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' }); });
 }
 function ticks(m) { return m.sender !== S.me.id || S.chat?.isSaved ? '' : (m.pending ? ' <svg class="tk"><use href="#l-clock"/></svg>' : (m.read_at ? ' <svg class="tk"><use href="#l-ticks"/></svg>' : ' <svg class="tk"><use href="#l-tick"/></svg>')); }
+function kbHtml(rows) {
+  return `<div class="ikb">${rows.slice(0, 8).map((r) => `<div class="ikr">${(Array.isArray(r) ? r : [r]).slice(0, 4).map((b) => b && b.text
+    ? `<button class="ikbtn" ${b.url ? `data-url="${esc(b.url)}"` : `data-cb="${esc(String(b.callback_data ?? b.text).slice(0, 64))}"`}>${esc(String(b.text).slice(0, 40))}${b.url ? lic('ext', 'tiny') : ''}</button>` : '').join('')}</div>`).join('')}</div>`;
+}
 function fmtViews(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n); }
 function msgHtml(m, first) {
   let h = msgCore(m);
@@ -391,6 +397,8 @@ function msgHtml(m, first) {
   }
   const q = m.reply_to ? quoteHtml(m.reply_to) : '';
   const rx = rxHtml(m.id);
+  const kb = Array.isArray(m.meta?.kb) ? kbHtml(m.meta.kb) : '';
+  if (kb) h = h.replace(/<\/div>$/, `${kb}</div>`);
   if (q) h = h.replace(/^(<div [^>]*>)/, `$1${q}`);
   if (rx) h = h.replace(/<\/div>$/, `${rx}</div>`);
   return h;
@@ -1022,6 +1030,13 @@ async function channelViews(id) {
   S.views = new Map((data || []).map((r) => [r.message_id, r.n]));
   $('msgs').querySelectorAll('.m.post').forEach((el) => { const v = el.querySelector('.vw'); if (v) v.innerHTML = lic('eye', 'mt') + fmtViews(S.views.get(Number(el.dataset.k))); });
 }
+function setBotStart() {
+  const c = S.chats.find((x) => x.id === S.chat?.id); const isBot = c?.is_bot || S.chat?.peer?.is_bot;
+  const show = !!isBot && !S.msgs.some((m) => m.kind !== 'sys');
+  $('botStart').classList.toggle('hide', !show);
+  if (show) $('comp').classList.add('hide');
+  else if (S.chat && !(S.chat.kind === 'channel' && !['owner', 'admin'].includes(S.chat.role)) && !c?.i_blocked) $('comp').classList.remove('hide');
+}
 function setChannelBar() {
   const bar = $('chbar'); const ch = S.chat;
   if (!ch || ch.kind !== 'channel' || ['owner', 'admin'].includes(ch.role)) { bar.classList.add('hide'); return; }
@@ -1125,7 +1140,7 @@ async function openInfo() {
   hydrate($('infoBox'));
   $('info').classList.remove('hide', 'closing');
 }
-function closeInfo() { if ($('info').classList.contains('hide')) return; $('info').classList.add('closing'); setTimeout(() => { $('info').classList.add('hide'); $('info').classList.remove('closing'); }, REDUCED ? 0 : 220); }
+function closeInfo() { S.studio = false; if ($('info').classList.contains('hide')) return; $('info').classList.add('closing'); setTimeout(() => { $('info').classList.add('hide'); $('info').classList.remove('closing'); }, REDUCED ? 0 : 220); }
 async function memberAction(uid) {
   const ch = S.chat; const m = S.members.get(uid); if (!m || uid === S.me.id) return;
   const items = [['msg', `${lic('chat')}Xabar yozish`]];
@@ -1254,6 +1269,91 @@ function bindBrowser() {
     const l = e.target.closest('a.lnk'); if (!l) return;
     e.preventDefault(); e.stopPropagation(); openBrowser(l.href);
   }, true);
+}
+
+/* bot studio */
+const BOT_API = `${SUPABASE_URL}/rest/v1/rpc/tsg_bot_api`;
+function botDoc(token, chatHint) {
+  const t = token || 'TOKEN';
+  return `<div class="bdoc"><b>Bot API</b><p>Har qanday dasturdan (Python, Node.js, Apps Script…) shu manzilga POST so'rov yuboring:</p>`
+    + `<pre>${esc(`POST ${BOT_API}
+apikey: ${SUPABASE_KEY}
+Content-Type: application/json
+
+{"p_token": "${t}",
+ "p_method": "sendMessage",
+ "p_params": {"chat_id": "${chatHint || 'CHAT_ID'}",
+   "text": "Salom!",
+   "reply_markup": {"inline_keyboard":
+     [[{"text": "Narxlar", "callback_data": "narx"}]]}}}`)}</pre>`
+    + `<p>Usullar: <code>getMe</code>, <code>getUpdates</code> (offset bilan), <code>sendMessage</code>, <code>editMessageText</code>, <code>setWebhook</code> (https), <code>deleteWebhook</code>. Kelgan xabarlarning <code>chat.id</code> qiymati — javob yuboriladigan chat.</p></div>`;
+}
+async function openBotStudio() {
+  const { data, error } = await sb.rpc('tsg_my_bots');
+  if (error) { toast('Bot Studio ochilmadi'); return; }
+  S.myBots = data || [];
+  $('infoBox').innerHTML = `<div class="crhd"><button class="ib" id="bsX">${lic('back')}</button><b>Bot Studio</b><span></span></div>`
+    + `<div class="bshero">${lic('bot')}<b>O'z botingizni yarating</b><small>Bot xabarlarga javob beradi, tugmalar ko'rsatadi, guruh va kanallarda ishlaydi.</small></div>`
+    + `<button class="row infact" id="bsNew">${lic('plus')}<span>Yangi bot</span></button>`
+    + (S.myBots.length ? '<div class="sec">Mening botlarim</div>' + S.myBots.map((b) => `<button class="row" data-bot="${b.id}">${avatar({ name: b.name, color: 2 })}<div class="mid"><div class="t1"><b class="tn">${lic('bot', 'kic')}${esc(b.name)}</b></div><div class="t2"><i>@${esc(b.username)}${b.webhook ? ' · webhook' : ''}</i></div></div></button>`).join('') : '')
+    + botDoc();
+  $('info').classList.remove('hide', 'closing'); S.studio = true;
+}
+window.openBotStudio = openBotStudio;
+function newBotForm() {
+  $('infoBox').innerHTML = `<div class="crhd"><button class="ib" id="bsBack">${lic('back')}</button><b>Yangi bot</b><button class="crnext" id="bsMake">Yaratish</button></div>`
+    + `<div class="crform"><div class="crl">Bot nomi</div><input class="inp" id="bnName" maxlength="40" placeholder="Narx yordamchisi">`
+    + `<div class="crl">Foydalanuvchi nomi (oxiri _bot)</div><label class="cru"><span>@</span><input id="bnUser" maxlength="24" placeholder="tsunami_narx_bot" autocapitalize="off"></label>`
+    + `<div class="crl">Ta'rif</div><textarea class="inp" id="bnAbout" rows="2" maxlength="255" placeholder="Tovar narxini aytib beradi"></textarea></div>`;
+  setTimeout(() => $('bnName').focus(), 80);
+}
+function showToken(b, token) {
+  $('infoBox').innerHTML = `<div class="crhd"><button class="ib" id="bsBack">${lic('back')}</button><b>${esc(b.name)}</b><span></span></div>`
+    + `<div class="crform"><div class="tokbox"><b>${lic('tick')} Tayyor — @${esc(b.username)}</b><small>Token (hech kimga bermang, faqat hozir ko'rsatiladi):</small><code id="tokTxt">${esc(token)}</code><button class="btn" id="tokCopy">${lic('copy')} Tokenni nusxalash</button></div>`
+    + `<button class="btn ghostbtn" data-botchat="${b.id}">Bot bilan chatni ochish</button></div>` + botDoc(token);
+}
+async function botManage(id) {
+  const b = S.myBots.find((x) => x.id === id); if (!b) return;
+  const v = await pickModal(b.name, '@' + b.username, [['chat', `${lic('chat')}Bot bilan chat`], ['edit', `${lic('pen')}Nomi, ta'rif, webhook`], ['token', `${lic('lock')}Yangi token olish`], ['del', `${lic('trash')}Botni o'chirish`, 'danger']]);
+  if (v === 'chat') { closeInfo(); openChatWith(b.id); }
+  if (v === 'token') {
+    if (!(await askConfirm('Yangi token', 'Eski token darhol ishlamay qoladi.', 'Yangilash'))) return;
+    const { data, error } = await sb.rpc('tsg_bot_reset', { p_bot: id }); if (error) { toast('Bo\'lmadi'); return; } showToken(b, data);
+  }
+  if (v === 'edit') {
+    openModal(`<h3>${esc(b.name)}</h3><div class="edinfo"><input class="inp" id="beN" maxlength="40" value="${esc(b.name)}"><textarea class="inp" id="beA" rows="2" maxlength="255" placeholder="Ta'rif">${esc(b.about || '')}</textarea><input class="inp" id="beW" placeholder="Webhook (https://…) — ixtiyoriy" value="${esc(b.webhook || '')}"></div><div class="acts"><button class="ghost" data-r="0">Bekor</button><button class="btn" data-r="1">Saqlash</button></div>`);
+    $('dlg').onclick = async (e) => {
+      const r = e.target.closest('[data-r]'); if (!r) return; if (r.dataset.r === '0') { closeModal(); return; }
+      const w = $('beW').value.trim(); if (w && !/^https:\/\//.test(w)) { toast('Webhook https:// bilan boshlanishi kerak'); return; }
+      closeModal(); const { error } = await sb.rpc('tsg_bot_edit', { p_bot: id, p_name: $('beN').value, p_about: $('beA').value, p_webhook: w });
+      toast(error ? 'Saqlab bo\'lmadi' : 'Saqlandi'); openBotStudio();
+    };
+  }
+  if (v === 'del') {
+    if (!(await askConfirm('Botni o\'chirish', `@${b.username} o'chiriladi, token ishlamay qoladi. Eski xabarlar saqlanadi.`, 'O\'chirish', true))) return;
+    const { error } = await sb.rpc('tsg_bot_delete', { p_bot: id }); toast(error ? 'Bo\'lmadi' : 'Bot o\'chirildi'); openBotStudio();
+  }
+}
+function bindBots() {
+  $('info').addEventListener('click', async (e) => {
+    if (!S.studio) return;
+    if (e.target.closest('#bsX')) { S.studio = false; closeInfo(); e.stopImmediatePropagation(); return; }
+    if (e.target.closest('#bsBack')) { openBotStudio(); e.stopImmediatePropagation(); return; }
+    if (e.target.closest('#bsNew')) { newBotForm(); return; }
+    const bt = e.target.closest('[data-bot]'); if (bt) { botManage(bt.dataset.bot); return; }
+    const bc = e.target.closest('[data-botchat]'); if (bc) { S.studio = false; closeInfo(); const { data: id } = await sb.rpc('tsg_open_chat', { p_other: bc.dataset.botchat }); await loadChats(); openChat(id); return; }
+    if (e.target.closest('#tokCopy')) { navigator.clipboard?.writeText($('tokTxt').textContent).then(() => toast('Token nusxalandi')); return; }
+    if (e.target.closest('#bsMake')) {
+      const name = $('bnName').value.trim(); let u = $('bnUser').value.trim().toLowerCase().replace(/^@/, '');
+      if (!name) { toast('Bot nomini yozing'); return; }
+      if (!/^[a-z0-9_]{3,24}$/.test(u) || !u.endsWith('_bot')) { toast('Foydalanuvchi nomi: lotin harf/raqam, oxiri _bot'); return; }
+      $('bsMake').disabled = true;
+      const { data, error } = await sb.rpc('tsg_bot_create', { p_name: name, p_username: u, p_about: $('bnAbout').value.trim() || null });
+      if (error) { $('bsMake').disabled = false; toast(/unique|duplicate/i.test(error.message) ? 'Bu nom band, boshqasini yozing' : /limit/.test(error.message) ? '20 tadan ortiq bot bo\'lmaydi' : 'Yaratib bo\'lmadi'); return; }
+      S.myBots.unshift({ id: data.id, name, username: data.username }); showToken({ id: data.id, name, username: data.username }, data.token);
+    }
+  }, true);
+  $('botStart').onclick = () => { $('botStart').classList.add('hide'); $('comp').classList.remove('hide'); sendMessage('text', '/start'); };
 }
 
 /* chat menu: timer + wallpaper */
@@ -1758,6 +1858,14 @@ $('fileIn').onchange = (e) => {
 $('msgs').addEventListener('click', (e) => {
   const qq = e.target.closest('.q[data-goto]'); if (qq) { gotoMsg(Number(qq.dataset.goto)); return; }
   const chip = e.target.closest('.chip[data-rx]'); if (chip) { setReaction(msgOf(chip), chip.dataset.rx); return; }
+  const ik = e.target.closest('.ikbtn');
+  if (ik) {
+    if (ik.dataset.url) { openBrowser(ik.dataset.url); return; }
+    const m = msgOf(ik); if (!m) return;
+    ik.classList.add('busy'); navigator.vibrate?.(8);
+    sb.rpc('tsg_bot_callback', { p_message: m.id, p_data: ik.dataset.cb }).then(({ error }) => { ik.classList.remove('busy'); if (error) toast('Bot javob bermadi'); });
+    return;
+  }
   if (e.target.closest('.voice .spd')) { cycleSpeed(); return; }
   const v = e.target.closest('.voice'); if (v) { toggleVoice(v); return; }
   const sq = e.target.closest('.sqv'); if (sq) { toggleSquare(sq); return; }
@@ -1868,7 +1976,7 @@ $('dim').onclick = () => { if (S.cmenu) { closeChatMenu(); return; } if (!S.mmen
 $('hidBack').onclick = closeHidden;
 $('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
 bindLongPress(); bindPull();
-bindEditor(); bindGroups(); bindBrowser();
+bindEditor(); bindGroups(); bindBrowser(); bindBots();
 $('cMore').onclick = openChatMenu;
 $('chatMenu').onclick = (e) => { const t = e.target.closest('[data-ttl]'); if (t) { setTtl(Number(t.dataset.ttl)); return; } if (e.target.closest('[data-cm="wall"]')) { closeChatMenu(); setTimeout(openWallPicker, 120); } };
 $('wall').onclick = (e) => { if (e.target.closest('#wallX') || e.target.id === 'wall') { closeWall(); return; } const t = e.target.closest('[data-w]'); if (!t) return; const v = t.dataset.w; if (v === 'img') { $('wallIn').click(); return; } setWall(v === 'null' ? null : Number(v)); };
