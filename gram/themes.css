@@ -116,7 +116,7 @@
 [data-p=mono] .m.me{background:var(--own);color:var(--ownt)}
 [data-p=mono] .send,[data-p=mono] .btn,[data-p=mono] .fab{border-radius:999px}
 [data-p=mono] .comp textarea{border-radius:22px;background:var(--pn);border:1px solid var(--ln)}
-[data-p=mono] .tb{left:14px;right:14px;bottom:calc(var(--safe-b,0px) + 10px);border-radius:999px;background:var(--pn);border:1px solid var(--ln);padding:5px}
+[data-p=mono] .tb{left:0;right:0;bottom:0;border-radius:26px 26px 0 0;background:var(--pn);border:1px solid var(--ln);border-bottom:0;padding:7px 14px calc(7px + var(--safe-b,0px))}
 [data-p=mono] .tb button{border-radius:999px;transition:background .25s,color .25s}
 [data-p=mono] .tb button.on{background:var(--tx);color:var(--bg)}
 [data-p=mono] .card{border-radius:20px;border:1px solid var(--ln)}
