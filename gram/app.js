@@ -1146,7 +1146,7 @@ async function openInfo() {
   hydrate($('infoBox'));
   $('info').classList.remove('hide', 'closing');
 }
-function closeInfo() { S.studio = false; if ($('info').classList.contains('hide')) return; $('info').classList.add('closing'); setTimeout(() => { $('info').classList.add('hide'); $('info').classList.remove('closing'); }, REDUCED ? 0 : 220); }
+function closeInfo() { S.studio = false; S.profile = false; if ($('info').classList.contains('hide')) return; $('info').classList.add('closing'); setTimeout(() => { $('info').classList.add('hide'); $('info').classList.remove('closing'); }, REDUCED ? 0 : 220); }
 async function memberAction(uid) {
   const ch = S.chat; const m = S.members.get(uid); if (!m || uid === S.me.id) return;
   const items = [['msg', `${lic('chat')}Xabar yozish`]];
@@ -1206,6 +1206,13 @@ function bindGroups() {
     if (e.target.closest('#crMake')) makeGroup();
   };
   $('info').onclick = (e) => {
+    if (S.profile) {
+      if (e.target.closest('#prX')) { closeInfo(); return; }
+      if (e.target.closest('#prMore')) { profileAction('rename'); return; }
+      const pa = e.target.closest('[data-pa]'); if (pa) { profileAction(pa.dataset.pa); return; }
+      const pm = e.target.closest('[data-pm]'); if (pm) { closeInfo(); setTimeout(() => { const el = $('msgs').querySelector(`[data-k="${pm.dataset.pm}"]`); el?.querySelector('img,video')?.click(); }, 260); }
+      return;
+    }
     if (e.target.closest('#infX')) { closeInfo(); return; }
     if (e.target.closest('#infEdit')) { editInfo(); return; }
     if (e.target.closest('#infAdd')) { S.addTo = S.chat.id; Object.assign(CR, { kind: 'group', sel: new Map(), step: 1 }); renderCreate(); $('create').classList.remove('hide', 'closing'); return; }
@@ -1214,8 +1221,8 @@ function bindGroups() {
     const m = e.target.closest('[data-mem]'); if (m) memberAction(m.dataset.mem);
   };
   $('chbar').onclick = (e) => { if (e.target.closest('#chJoin')) joinChannel(); if (e.target.closest('#chLeave')) leaveGroup(S.chat.id, 'channel'); };
-  document.querySelector('#chat .chead').onclick = () => { if (S.chat?.kind !== 'direct') openInfo(); };
-  $('cAv').parentElement.addEventListener('click', (e) => { if (e.target.closest('#cAv') && S.chat?.kind !== 'direct') openInfo(); });
+  document.querySelector('#chat .chead').onclick = () => { if (S.chat?.kind !== 'direct') openInfo(); else openProfile(); };
+  $('cAv').parentElement.addEventListener('click', (e) => { if (!e.target.closest('#cAv')) return; if (S.chat?.kind !== 'direct') openInfo(); else openProfile(); });
 }
 
 /* mini browser */
@@ -1360,6 +1367,52 @@ function bindBots() {
     }
   }, true);
   $('botStart').onclick = () => { $('botStart').classList.add('hide'); $('comp').classList.remove('hide'); sendMessage('text', '/start'); };
+}
+
+/* ===== user profile ===== */
+async function openProfile() {
+  const ch = S.chat; if (!ch || ch.kind !== 'direct' || ch.isSaved) return;
+  const c = S.chats.find((x) => x.id === ch.id) || {};
+  const uid = c.other || ch.peer.id;
+  const { data: p } = await sb.from('tsg_profiles').select('id,name,username,color,last_seen,is_bot').eq('id', uid).maybeSingle();
+  const prof = p || { name: ch.peer.name, username: ch.peer.username, color: ch.peer.color };
+  const about = '';
+  const media = S.msgs.filter((m) => alive(m) && (m.kind === 'photo' || m.kind === 'video') && m.media_path).slice(-30).reverse();
+  const files = S.msgs.filter((m) => alive(m) && m.kind === 'file').length;
+  const voices = S.msgs.filter((m) => alive(m) && (m.kind === 'voice' || m.kind === 'square')).length;
+  const canCall = !prof.is_bot && !c.i_blocked && !!window.RTCPeerConnection;
+  const st = prof.is_bot ? 'bot' : c.i_blocked ? 'bloklangan' : statusText({ ...prof, last_seen: c.last_seen ?? prof.last_seen });
+  $('infoBox').innerHTML = `<div class="crhd"><button class="ib" id="prX">${lic('back')}</button><b>Profil</b><button class="ib" id="prMore">${lic('more')}</button></div>`
+    + `<div class="infhead prof">${avatar({ ...prof, last_seen: c.i_blocked ? null : prof.last_seen }, 'width:104px;height:104px;font-size:42px')}`
+    + `<b>${esc(chatTitle(c.id ? c : { name: prof.name }))}</b><small class="${!prof.is_bot && isOnline(prof.last_seen) && !c.i_blocked ? 'onl' : ''}">${st}</small></div>`
+    + `<div class="pacts"><button data-pa="msg">${lic('chat')}<span>Xabar</span></button>`
+    + (canCall ? `<button data-pa="call">${lic('call')}<span>Qo'ng'iroq</span></button><button data-pa="video">${lic('video')}<span>Video</span></button>` : '')
+    + `<button data-pa="search">${lic('search')}<span>Qidirish</span></button></div>`
+    + `<div class="card pcard"><button class="pit" data-pa="copy"><small>Foydalanuvchi nomi</small><b>@${esc(prof.username || '')}</b>${lic('copy')}</button>`
+    + (c.alias ? `<div class="pit"><small>Asl ismi</small><b>${esc(prof.name)}</b></div>` : '')
+    + (about ? `<div class="pit"><small>Ta'rif</small><b class="ab">${linkify(about)}</b></div>` : '') + '</div>'
+    + `<div class="sec">Media va fayllar</div>`
+    + (media.length ? `<div class="pgrid">${media.map((m) => `<button class="pgi" data-pm="${m.id}">${m.kind === 'video' ? `<span class="vbadge">${lic('video', 'tiny')}</span><video muted playsinline preload="metadata" data-path="${esc(m.media_path)}"></video>` : `<img data-path="${esc(m.media_path)}" alt="">`}</button>`).join('')}</div>` : '<div class="pnone">Hali rasm yoki video yo\'q</div>')
+    + `<div class="card pcard"><div class="pit row2">${lic('clip')}<span>Fayllar</span><em>${files}</em></div><div class="pit row2">${lic('mic')}<span>Ovozli va video xabarlar</span><em>${voices}</em></div></div>`
+    + `<div class="card pcard"><button class="pit row2" data-pa="rename">${lic('pen')}<span>Nomini o'zgartirish</span></button>`
+    + `<button class="pit row2" data-pa="wall">${lic('image')}<span>Chat foni</span></button>`
+    + `<button class="pit row2" data-pa="${c.hidden ? 'unhide' : 'hide'}">${lic(c.hidden ? 'eye' : 'eyeoff')}<span>${c.hidden ? 'Yashirishdan chiqarish' : 'Yashirish'}</span></button>`
+    + `<button class="pit row2 danger" data-pa="${c.i_blocked ? 'unblock' : 'block'}">${lic('block')}<span>${c.i_blocked ? 'Blokdan chiqarish' : 'Bloklash'}</span></button></div>`;
+  hydrateProfile();
+  $('info').classList.remove('hide', 'closing'); S.profile = true;
+}
+function hydrateProfile() { hydrate($('infoBox')); }
+async function profileAction(a) {
+  const c = S.chats.find((x) => x.id === S.chat?.id);
+  if (a === 'msg') { closeInfo(); return; }
+  if (a === 'call' || a === 'video') { closeInfo(); setTimeout(() => startCall(a === 'video'), 250); return; }
+  if (a === 'search') { closeInfo(); setTimeout(openMsgSearch, 250); return; }
+  if (a === 'copy') { const u = $('infoBox').querySelector('[data-pa="copy"] b')?.textContent; navigator.clipboard?.writeText(u || '').then(() => toast('Nusxalandi')); return; }
+  if (a === 'wall') { closeInfo(); setTimeout(openWallPicker, 250); return; }
+  if (!c) return;
+  S.ctx = { c, row: document.createElement('div'), lift: document.createElement('div') };
+  await ctxAction(a === 'unblock' ? 'unblock' : a);
+  setTimeout(() => { if (S.chat) { const n = S.chats.find((x) => x.id === S.chat.id); if (n) $('cName').textContent = chatTitle(n); chatStatus(); openProfile(); } }, 700);
 }
 
 /* ===== calls ===== */
