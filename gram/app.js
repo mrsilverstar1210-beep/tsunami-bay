@@ -139,6 +139,14 @@ function softSwap(fn) {
   const t = document.startViewTransition(() => { fn(); });
   t.finished.finally(() => document.documentElement.classList.remove('vt-soft'));
 }
+/* iPhone ilova rejimi: ba'zan sahifa ekran pastigacha yetmaydi — shunda pastki bo'shliqni qo'shmaymiz */
+function fitBottom() {
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) && (navigator.standalone || matchMedia('(display-mode: standalone)').matches); const portrait = innerHeight > innerWidth;
+  const short = ios && portrait ? screen.height - innerHeight : 0;
+  document.documentElement.style.setProperty('--safe-b', short > 20 ? '0px' : 'env(safe-area-inset-bottom,0px)');
+}
+fitBottom(); addEventListener('resize', fitBottom); addEventListener('orientationchange', () => setTimeout(fitBottom, 300));
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { scrollTo(0, 0); fitBottom(); } }, 80));
 function applyTheme() {
   const t = S.theme; const root = document.documentElement;
   root.dataset.p = t.p; root.dataset.m = t.m; root.style.setProperty('--fs', t.fs + 'px');

@@ -146,4 +146,4 @@ html.vt-soft::view-transition-new(root){animation:vtIn .34s cubic-bezier(0,0,.2,
 [data-p=mono] .tb button{transition:background .25s,color .25s}
 [data-p=mono] .tb button.on{background:var(--tx);color:var(--bg)}
 .fab{bottom:calc(max(8px,calc(var(--safe-b) - 12px)) + 84px)}
-@media (display-mode: standalone){#home{min-height:100lvh}}
+
