@@ -13,8 +13,9 @@ const PALETTES = [
   { id: 'ocean', name: 'Shisha', dark: ['#0b2550', '#ffffff2a', '#5a8cff'], light: ['#cfe0ff', '#ffffffb0', '#5a8cff'] },
   { id: 'silver', name: 'Minimal', dark: ['#121316', '#121316', '#2c2f35'], light: ['#ffffff', '#ffffff', '#eeeef0'] },
   { id: 'neon', name: 'Neon', dark: ['#06060b', '#11111d', '#ff2bd6'], light: ['#06060b', '#11111d', '#ff2bd6'] },
+  { id: 'mono', name: 'Mono', dark: ['#0c0c0c', '#1b1b1b', '#f2f2f2'], light: ['#ebebe8', '#f7f7f5', '#111111'] },
 ];
-const THEME_BG = { green: ['#08130f', '#eef4f1'], gold: ['#0b0b0c', '#f7f2e8'], ocean: ['#061427', '#e9f1ff'], silver: ['#121316', '#f7f7f8'], neon: ['#06060b', '#06060b'] };
+const THEME_BG = { green: ['#08130f', '#eef4f1'], gold: ['#0b0b0c', '#f7f2e8'], ocean: ['#061427', '#e9f1ff'], silver: ['#121316', '#f7f7f8'], neon: ['#06060b', '#06060b'], mono: ['#0c0c0c', '#ebebe8'] };
 
 const S = {
   me: null, chats: [], chat: null, msgs: [], urls: new Map(), mode: 'voice', isSignUp: false,
@@ -117,6 +118,26 @@ function closeChatScreen() { if (S.reveal) setTimeout(armReveal, 0);
 /* ---------- theme ---------- */
 function loadTheme() {
   try { return { p: 'green', m: 'dark', fs: 16, ...JSON.parse(localStorage.getItem('tsg-theme') || '{}') }; } catch (e) { return { p: 'green', m: 'dark', fs: 16 }; }
+}
+/* smooth theme switch: circle grows from the tapped point (View Transitions) */
+function themeSwitch(fn, x, y) {
+  const cx = x ?? innerWidth - 40; const cy = y ?? 40;
+  if (!document.startViewTransition || REDUCED_T()) { fn(); return; }
+  document.documentElement.classList.add('vt-theme');
+  const t = document.startViewTransition(() => { fn(); });
+  t.ready.then(() => {
+    const r = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy));
+    document.documentElement.animate({ clipPath: [`circle(0px at ${cx}px ${cy}px)`, `circle(${r}px at ${cx}px ${cy}px)`] },
+      { duration: 700, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' });
+  }).catch(() => {});
+  t.finished.finally(() => document.documentElement.classList.remove('vt-theme'));
+}
+function REDUCED_T() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function softSwap(fn) {
+  if (!document.startViewTransition || REDUCED_T()) { fn(); return; }
+  document.documentElement.classList.add('vt-soft');
+  const t = document.startViewTransition(() => { fn(); });
+  t.finished.finally(() => document.documentElement.classList.remove('vt-soft'));
 }
 function applyTheme() {
   const t = S.theme; const root = document.documentElement;
@@ -2044,8 +2065,8 @@ $('segUp').onclick = () => setSignUp(true);
 $('authForm').onsubmit = submitAuth;
 $('fUser').oninput = (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_@]/g, ''); };
 $('fPin').oninput = (e) => { e.target.value = e.target.value.replace(/\D/g, ''); };
-$('tbChats').onclick = () => { $('tabChats').classList.remove('hide'); $('tabChats').classList.remove('fadein'); void $('tabChats').offsetWidth; $('tabChats').classList.add('fadein'); $('tabSet').classList.add('hide'); $('tbChats').classList.add('on'); $('tbSet').classList.remove('on'); };
-$('tbSet').onclick = () => { $('tabSet').classList.remove('hide'); $('tabSet').classList.remove('fadein'); void $('tabSet').offsetWidth; $('tabSet').classList.add('fadein'); $('tabChats').classList.add('hide'); $('tbSet').classList.add('on'); $('tbChats').classList.remove('on'); };
+$('tbChats').onclick = () => softSwap(() => { $('tabChats').classList.remove('hide'); $('tabChats').classList.remove('fadein'); void $('tabChats').offsetWidth; $('tabChats').classList.add('fadein'); $('tabSet').classList.add('hide'); $('tbChats').classList.add('on'); $('tbSet').classList.remove('on'); });
+$('tbSet').onclick = () => softSwap(() => { $('tabSet').classList.remove('hide'); $('tabSet').classList.remove('fadein'); void $('tabSet').offsetWidth; $('tabSet').classList.add('fadein'); $('tabChats').classList.add('hide'); $('tbSet').classList.add('on'); $('tbChats').classList.remove('on'); });
 let qTimer = 0; $('q').oninput = (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => search(e.target.value), 250); };
 $('home').addEventListener('click', (e) => {
   if (S.suppressClick) { S.suppressClick = false; return; }
@@ -2054,9 +2075,9 @@ $('home').addEventListener('click', (e) => {
   const user = e.target.closest('[data-user]'); if (user) { openChatWith(user.dataset.user); return; }
   const chn = e.target.closest('[data-channel]'); if (chn) { $('q').value = ''; $('found').innerHTML = ''; openChannelPreview(chn.dataset.channel); return; }
   if (e.target.closest('#fab')) { openNewMenu(); return; }
-  const pal = e.target.closest('[data-pal]'); if (pal) { S.theme.p = pal.dataset.pal; applyTheme(); renderSettings(); return; }
+  const pal = e.target.closest('[data-pal]'); if (pal) { if (pal.dataset.pal === S.theme.p) return; const r = pal.getBoundingClientRect(); themeSwitch(() => { S.theme.p = pal.dataset.pal; applyTheme(); renderSettings(); }, r.left + r.width / 2, r.top + r.height / 2); return; }
   const fs = e.target.closest('[data-fs]'); if (fs) { S.theme.fs = Number(fs.dataset.fs); applyTheme(); renderSettings(); return; }
-  if (e.target.closest('#darkSw')) { S.theme.m = S.theme.m === 'dark' ? 'light' : 'dark'; applyTheme(); renderSettings(); return; }
+  if (e.target.closest('#darkSw')) { const b = e.target.closest('#darkSw').querySelector('.sw').getBoundingClientRect(); themeSwitch(() => { S.theme.m = S.theme.m === 'dark' ? 'light' : 'dark'; applyTheme(); renderSettings(); }, b.left + b.width / 2, b.top + b.height / 2); return; }
   if (e.target.closest('#hidOpen')) { openHidden(); return; }
   if (e.target.closest('#hidPinChange')) { changePin(); return; }
   if (e.target.closest('#lockSet')) { lockSettings(); return; }
@@ -2223,6 +2244,7 @@ $('dim').onclick = () => { if (S.cmenu) { closeChatMenu(); return; } if (!S.mmen
 $('hidBack').onclick = closeHidden;
 $('unblockBtn').onclick = () => { const c = S.chats.find((x) => x.id === S.chat?.id); if (c) unblock(c); };
 bindLongPress(); bindPull();
+$('themeBtn').onclick = (e) => { if (S.theme.p === 'neon') return; const r = $('themeBtn').getBoundingClientRect(); themeSwitch(() => { S.theme.m = S.theme.m === 'dark' ? 'light' : 'dark'; applyTheme(); if (!$('tabSet').classList.contains('hide')) renderSettings(); }, r.left + r.width / 2, r.top + r.height / 2); };
 bindEditor(); bindGroups(); bindBrowser(); bindBots(); bindCalls();
 $('cMore').onclick = openChatMenu;
 $('chatMenu').onclick = (e) => { const t = e.target.closest('[data-ttl]'); if (t) { setTtl(Number(t.dataset.ttl)); return; } if (e.target.closest('[data-cm="wall"]')) { closeChatMenu(); setTimeout(openWallPicker, 120); } };

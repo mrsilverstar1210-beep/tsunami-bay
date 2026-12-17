@@ -95,3 +95,50 @@
 [data-p=neon] .tb button.on{text-shadow:0 0 8px #00f0ff}
 [data-p=neon] .chead small.on,[data-p=neon] .t1{text-shadow:none}
 [data-p=ocean] #chat{background:radial-gradient(60% 40% at 15% 15%,#2f7fd0aa 0,transparent 70%),radial-gradient(60% 45% at 90% 55%,#16b3c6aa 0,transparent 70%),radial-gradient(55% 40% at 25% 95%,#6a5cffaa 0,transparent 70%),var(--bg)}
+
+/* ---------- Mono (oq-qora, videodagi uslub) ---------- */
+[data-p=mono][data-m=light]{--bg:#ebebe8;--pn:#f7f7f5;--ln:#dededa;--ac:#111111;--acf:#ffffff;--tx:#111111;--mu:#85857f;--in:#f7f7f5;--own:#111111;--ownt:#ffffff;--chat:#ebebe8}
+[data-p=mono][data-m=dark]{--bg:#0c0c0c;--pn:#171717;--ln:#262626;--ac:#f2f2f2;--acf:#111111;--tx:#f2f2f2;--mu:#8d8d8d;--in:#1b1b1b;--own:#f2f2f2;--ownt:#111111;--chat:#0c0c0c}
+[data-p=mono] #home>.top{display:none}
+[data-p=mono] .bigttl{display:block;padding:calc(var(--safe-t) + 14px) 18px 6px}
+[data-p=mono] .bigttl::before{content:"Chatlar";display:block;font:700 34px Urbanist,Inter,sans-serif;letter-spacing:-1px}
+[data-p=mono] .bigttl::after{content:"Bugungi suhbatlaringiz";display:block;font:500 13px Urbanist,sans-serif;color:var(--mu);margin-top:2px}
+[data-p=mono] body{font-family:Urbanist,Inter,sans-serif}
+[data-p=mono] .msgs{background-image:none}
+[data-p=mono] .srch{border-radius:22px;background:var(--pn);border:1px solid var(--ln)}
+[data-p=mono] #chats .row{margin:0 12px 8px;width:calc(100% - 24px);border-radius:20px;background:var(--pn);border:1px solid var(--ln);padding:10px 12px}
+[data-p=mono] #chats .mid{border:0;padding-bottom:0}
+[data-p=mono] .av{background:var(--bg)!important;color:var(--tx);border:1px solid var(--ln);font-weight:700}
+[data-p=mono] .av.on::after{background:var(--tx);border-color:var(--pn)}
+[data-p=mono] .badge{background:var(--tx);color:var(--bg);border-radius:10px}
+[data-p=mono] .m{border-radius:18px;box-shadow:none}
+[data-p=mono] .m:not(.me){background:var(--pn);border:1px solid var(--ln)}
+[data-p=mono] .m.me{background:var(--own);color:var(--ownt)}
+[data-p=mono] .send,[data-p=mono] .btn,[data-p=mono] .fab{border-radius:999px}
+[data-p=mono] .comp textarea{border-radius:22px;background:var(--pn);border:1px solid var(--ln)}
+[data-p=mono] .tb{margin:0 14px calc(var(--safe-b,0px) + 10px);border-radius:999px;background:var(--pn);border:1px solid var(--ln);padding:5px}
+[data-p=mono] .tb button{border-radius:999px;transition:background .25s,color .25s}
+[data-p=mono] .tb button.on{background:var(--tx);color:var(--bg)}
+[data-p=mono] .card{border-radius:20px;border:1px solid var(--ln)}
+[data-p=mono] .day{background:var(--pn);border:1px solid var(--ln);color:var(--mu)}
+[data-p=mono] .ikbtn,[data-p=mono] .chip{border-radius:999px}
+[data-p=mono] #chat .top{border-bottom:1px solid var(--ln)}
+
+/* tungi rejim tugmasi (barcha mavzularda) */
+.modebtn{position:absolute;z-index:6;right:14px;top:calc(var(--safe-t,0px) + 14px);width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--pn);border:1px solid var(--ln);color:var(--tx);transition:transform .2s}
+.modebtn:active{transform:scale(.9) rotate(-20deg)}
+.modebtn .lic{width:19px;height:19px}
+[data-m=dark] .modebtn .mo,[data-m=light] .modebtn .su{display:none}
+[data-p=neon] .modebtn{display:none}
+#home{position:relative}
+body.hidmode .modebtn{display:none}
+[data-p=green] .modebtn{top:calc(var(--safe-t,0px) + 10px)}
+
+/* silliq o'tishlar */
+html.vt-theme::view-transition-old(root),html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.vt-theme::view-transition-old(root){z-index:1}
+html.vt-theme::view-transition-new(root){z-index:2}
+html.vt-soft::view-transition-old(root){animation:vtOut .26s cubic-bezier(.4,0,1,1) both}
+html.vt-soft::view-transition-new(root){animation:vtIn .34s cubic-bezier(0,0,.2,1) both}
+@keyframes vtOut{to{opacity:0;filter:blur(8px);transform:scale(.985)}}
+@keyframes vtIn{from{opacity:0;filter:blur(10px);transform:scale(1.015)}}
