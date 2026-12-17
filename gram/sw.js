@@ -1,4 +1,4 @@
-const CACHE = 'tsg-v10';
+const CACHE = 'tsg-v11';
 const SHELL = ['./', 'index.html', 'style.css', 'themes.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192x192.png', 'icons/emblem.png', 'icons/wordmark.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -10,7 +10,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method === 'POST' && u.origin === location.origin && u.pathname.endsWith('/share')) { e.respondWith(takeShare(e.request)); return; }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   // Shell: network first so updates arrive at once; cache when offline
-  e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
+  e.respondWith(fetch(e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' })).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
     .catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
 });
 

@@ -2195,5 +2195,9 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.share)
   });
 })();
 applyTheme(); updateSendBtn();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || CALL.active || S.chat) return; reloaded = true; location.reload(); });
+}
 start();
