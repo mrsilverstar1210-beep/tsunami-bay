@@ -1,4 +1,4 @@
-const CACHE = 'tsg-v9';
+const CACHE = 'tsg-v10';
 const SHELL = ['./', 'index.html', 'style.css', 'themes.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192x192.png', 'icons/emblem.png', 'icons/wordmark.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -39,16 +39,18 @@ self.addEventListener('push', (e) => {
     if (self.navigator.setAppBadge && d.badge) self.navigator.setAppBadge(d.badge).catch(() => {});
     await self.registration.showNotification(d.title || 'TsunamiGram', {
       body: d.body || 'Yangi xabar', icon: 'icons/icon-192x192.png', badge: 'icons/favicon-64.png',
-      tag: d.secret ? 'tsg-s' : (d.chat || 'tsg'), renotify: true, data: { chat: d.chat },
+      tag: d.kind === 'call' ? 'call-' + d.call : (d.secret ? 'tsg-s' : (d.chat || 'tsg')), renotify: true, data: { chat: d.chat, call: d.call },
+      requireInteraction: d.kind === 'call', vibrate: d.kind === 'call' ? [400, 200, 400, 200, 400, 200, 400] : undefined,
     });
   })());
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = new URL('./?chat=' + encodeURIComponent(e.notification.data?.chat || ''), self.registration.scope).href;
+  const dd = e.notification.data || {};
+  const url = new URL(dd.call ? './?call=' + encodeURIComponent(dd.call) : './?chat=' + encodeURIComponent(dd.chat || ''), self.registration.scope).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const w of wins) { if ('focus' in w) { w.postMessage({ openChat: e.notification.data?.chat }); return w.focus(); } }
+    for (const w of wins) { if ('focus' in w) { w.postMessage(dd.call ? { openCall: dd.call } : { openChat: dd.chat }); return w.focus(); } }
     return self.clients.openWindow(url);
   })());
 });
