@@ -116,7 +116,7 @@
 [data-p=mono] .m.me{background:var(--own);color:var(--ownt)}
 [data-p=mono] .send,[data-p=mono] .btn,[data-p=mono] .fab{border-radius:999px}
 [data-p=mono] .comp textarea{border-radius:22px;background:var(--pn);border:1px solid var(--ln)}
-[data-p=mono] .tb{margin:0 14px calc(var(--safe-b,0px) + 10px);border-radius:999px;background:var(--pn);border:1px solid var(--ln);padding:5px}
+[data-p=mono] .tb{left:14px;right:14px;bottom:calc(var(--safe-b,0px) + 10px);border-radius:999px;background:var(--pn);border:1px solid var(--ln);padding:5px}
 [data-p=mono] .tb button{border-radius:999px;transition:background .25s,color .25s}
 [data-p=mono] .tb button.on{background:var(--tx);color:var(--bg)}
 [data-p=mono] .card{border-radius:20px;border:1px solid var(--ln)}
@@ -129,10 +129,9 @@
 .modebtn:active{transform:scale(.9) rotate(-20deg)}
 .modebtn .lic{width:19px;height:19px}
 [data-m=dark] .modebtn .mo,[data-m=light] .modebtn .su{display:none}
-[data-p=neon] .modebtn{display:none}
-#home{position:relative}
+[data-p=neon] .modebtn,#home:has(#tabSet:not(.hide)) .modebtn{display:none!important}
 body.hidmode .modebtn{display:none}
-[data-p=green] .modebtn{top:calc(var(--safe-t,0px) + 10px)}
+[data-p=green] .modebtn{top:calc(var(--safe-t,0px) + 8px);width:36px;height:36px}
 
 /* silliq o'tishlar */
 html.vt-theme::view-transition-old(root),html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
