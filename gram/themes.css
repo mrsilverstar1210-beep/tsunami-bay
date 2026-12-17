@@ -63,7 +63,7 @@
 [data-p=ocean] .m.me{background:linear-gradient(135deg,#4aa3ff,#6a5cff);box-shadow:0 6px 18px #4a7dff55}
 [data-p=ocean] .send{background:#fff;color:#2f6fd6}
 [data-p=ocean] .badge{background:#fff;color:#0b2a52}
-[data-p=ocean] .tb{left:36px;right:36px;bottom:calc(12px + var(--safe-b));border-radius:28px;padding:8px 0}
+[data-p=ocean] .tb{left:0;right:0;bottom:0;border-radius:26px 26px 0 0;border-bottom:0;padding:8px 0 calc(8px + var(--safe-b))}
 [data-p=ocean] .msgs{background-image:none}
 [data-p=ocean] .day{background:#00000030}
 
@@ -141,3 +141,7 @@ html.vt-soft::view-transition-old(root){animation:vtOut .26s cubic-bezier(.4,0,1
 html.vt-soft::view-transition-new(root){animation:vtIn .34s cubic-bezier(0,0,.2,1) both}
 @keyframes vtOut{to{opacity:0;filter:blur(8px);transform:scale(.985)}}
 @keyframes vtIn{from{opacity:0;filter:blur(10px);transform:scale(1.015)}}
+
+/* pastki menyu barcha mavzularda ekranning eng pastida (iPhone ilova rejimi ham) */
+.tb{bottom:0!important}
+@media (display-mode: standalone){html,body{min-height:100lvh}.scr{min-height:100lvh}}
