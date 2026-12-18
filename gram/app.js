@@ -1541,6 +1541,15 @@ function callUI(mode, k) {
   $('callName').textContent = p.name || 'TsunamiGram';
   $('callSt').textContent = k || '';
 }
+/* kamera: telefon sensori yotiq (16:9) — 1280x720 so'raymiz, telefon tik ushlanganda o'zi buradi; tik o'lcham so'ralsa iPhone kesib, 2x yaqinlashtiradi */
+const CAMV = (facing) => ({ facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, resizeMode: 'none' });
+/* suhbatdosh videosi: yo'nalish ekranga mos bo'lsa to'ldiradi, mos bo'lmasa to'liq ko'rsatadi; bosib almashtirish mumkin */
+let RVFIT = null;
+function fitRemote() {
+  const v = $('rv'); if (!v || !v.videoWidth) return;
+  const same = (v.videoWidth > v.videoHeight) === (innerWidth > innerHeight);
+  v.style.objectFit = RVFIT || (same ? 'cover' : 'contain');
+}
 function setCallSt(t) { $('callSt').textContent = t; }
 function closeCallUI(msg) {
   stopTone(); clearInterval(CALL.timer); clearTimeout(CALL.timeout);
@@ -1553,7 +1562,7 @@ function closeCallUI(msg) {
   Object.assign(CALL, { active: false, pc: null, local: null, id: null, incoming: null, connected: false });
 }
 async function getMedia(video, facing = 'user') {
-  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? { facingMode: facing, width: { ideal: 720 }, height: { ideal: 1280 } } : false });
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? CAMV(facing) : false });
 }
 function makePc(list) {
   const pc = new RTCPeerConnection({ iceServers: list });
@@ -1645,13 +1654,15 @@ async function flipCam() {
   if (!CALL.video || !CALL.local) return;
   CALL.facing = CALL.facing === 'environment' ? 'user' : 'environment';
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: CALL.facing, width: { ideal: 720 }, height: { ideal: 1280 } } });
+    const s = await navigator.mediaDevices.getUserMedia({ video: CAMV(CALL.facing) });
     const nt = s.getVideoTracks()[0]; const old = CALL.local.getVideoTracks()[0];
     const sender = CALL.pc?.getSenders().find((x) => x.track?.kind === 'video'); await sender?.replaceTrack(nt);
     CALL.local.removeTrack(old); old.stop(); CALL.local.addTrack(nt); $('lv').srcObject = CALL.local; $('lv').classList.toggle('mirror', CALL.facing === 'user');
   } catch (e) { toast('Kamerani almashtirib bo\'lmadi'); }
 }
 function bindCalls() {
+  $('rv').addEventListener('resize', fitRemote); $('rv').addEventListener('loadedmetadata', fitRemote); addEventListener('resize', fitRemote);
+  $('rv').addEventListener('dblclick', () => { RVFIT = ($('rv').style.objectFit === 'cover') ? 'contain' : 'cover'; fitRemote(); });
   $('callA').onclick = () => startCall(false); $('callV').onclick = () => startCall(true);
   $('cAccept').onclick = acceptCall;
   $('cDecline').onclick = () => endCall('declined');
