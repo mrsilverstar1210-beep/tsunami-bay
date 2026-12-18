@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { EMAIL_PATTERN, SUPABASE_KEY, SUPABASE_URL, VAPID_PUBLIC } from './config.js';
 
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'tsg-auth' } });
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'tsg-auth' }, realtime: { heartbeatIntervalMs: 12000, timeout: 8000 } });
 const $ = (id) => document.getElementById(id);
 const BUCKET = 'tsg-media';
 const COLORS = ['#e8743b', '#3e9b62', '#5b4bd6', '#2a74c4', '#c9435a', '#d9a62e', '#2a9d9d'];
@@ -776,8 +776,50 @@ async function openFile(el) {
 function viewPhoto(img) { $('vBody').innerHTML = `<img src="${img.src}" alt="">`; $('viewer').classList.remove('hide'); }
 
 /* ---------- realtime ---------- */
+let liveCh = null; let lastSync = 0;
+/* ochiq chatdagi oxirgi xabardan keyingilarini olib keladi (realtime uzilib qolsa ham xabar yo'qolmaydi) */
+async function fetchNew() {
+  const chat = S.chat; if (!chat || chat.preview) return;
+  const last = [...S.msgs].reverse().find((m) => !m.pending && typeof m.id === 'number');
+  let q = sb.from('tsg_messages').select('*').eq('chat_id', chat.id).order('id', { ascending: true }).limit(100);
+  if (last) q = q.gt('id', last.id);
+  const { data } = await q; if (S.chat?.id !== chat.id || !data) return;
+  let added = false;
+  for (const m of data) {
+    if (S.msgs.some((x) => x.id === m.id)) continue;
+    const temp = m.sender === S.me.id && S.msgs.find((x) => x.pending && x.kind === m.kind && (x.body ?? null) === (m.body ?? null));
+    if (temp) { replaceTemp(temp, m); continue; }
+    S.msgs.push(m); appendMsg(m); added = true;
+  }
+  if (added && !document.hidden) markRead();
+  lastSync = Date.now();
+}
+/* telefon uxlab qolib qaytganda ulanishni yangidan quramiz */
+let rebuilding = false;
+async function rebuild() {
+  if (rebuilding || !S.me) return; rebuilding = true;
+  try { await sb.removeAllChannels(); } catch (e) { /* */ }
+  tyChans.clear(); S.gch = null;
+  subscribe(); if (S.chat?.kind === 'group') groupTyping(S.chat.id);
+  rebuilding = false;
+}
+function healthy() { return sb.realtime.isConnected?.() && liveCh?.state === 'joined'; }
+function resync(force) {
+  if (!S.me) return;
+  if (force || !healthy()) rebuild();
+  fetchNew(); scheduleListReload();
+}
+addEventListener('online', () => resync(true));
+addEventListener('pageshow', (e) => { if (e.persisted) resync(true); });
+let hidAt = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hidAt = Date.now(); return; } resync(Date.now() - hidAt > 3000); });
+setInterval(() => {
+  if (!S.me || document.hidden) return;
+  if (!healthy()) { resync(false); return; }
+  if (S.chat && Date.now() - lastSync > 6000) fetchNew();
+}, 3000);
 function subscribe() {
-  sb.channel('tsg-live')
+  liveCh = sb.channel('tsg-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tsg_members' }, () => scheduleListReload())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tsg_calls' }, ({ eventType, new: k }) => onCallRow(eventType, k))
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tsg_messages' }, ({ new: m }) => {
