@@ -566,8 +566,8 @@ function msgCore(m) {
   if (mt.from && S.chat?.isSaved) return msgHtml({ ...m, meta: { ...mt, from: undefined } }).replace(/^(<div [^>]*>)/, `$1<div class="fwd">↪ ${esc(mt.from)}</div>`);
   switch (m.kind) {
     case 'photo': return `<div class="${cls} media" ${k}><img class="ph" data-path="${path}"${src} alt="" style="aspect-ratio:${mt.w || 4}/${mt.h || 3}">${m.body ? `<div class="capt">${linkify(m.body)}${meta}</div>` : meta}</div>`;
-    case 'video': return `<div class="${cls} media" ${k}><video class="vd" data-path="${path}"${src} playsinline controls preload="metadata"></video>${meta}</div>`;
-    case 'square': return `<div class="${cls} sq" ${k}><div class="sqwrap"><video class="sqv" data-path="${path}"${src} playsinline loop muted preload="metadata"></video><span class="dur">${fmtDur(mt.dur)}</span></div>${meta}</div>`;
+    case 'video': return `<div class="${cls} media" ${k}><div class="vwrap"><video class="vd" data-path="${path}"${src}${mt.poster ? ` poster="${esc(mt.poster)}"` : ''} playsinline preload="none" style="aspect-ratio:${mt.w || 16}/${mt.h || 9}"></video>${src ? '' : `<button class="vplay" aria-label="Ijro etish">${lic('play', 'vpl')}</button>`}</div>${meta}</div>`;
+    case 'square': return `<div class="${cls} sq" ${k}><div class="sqwrap"><video class="sqv" data-path="${path}"${src}${mt.poster ? ` poster="${esc(mt.poster)}"` : ''} playsinline loop muted preload="none"></video>${src ? '' : `<span class="sqplay">${lic('play', 'vpl')}</span>`}<span class="dur">${fmtDur(mt.dur)}</span></div>${meta}</div>`;
     case 'voice': return `<div class="${cls}" ${k}><div class="voice" data-path="${path}" data-dur="${mt.dur || 0}"><button class="pl"><svg width="20" height="20"><use href="#i-play"/></svg></button><div><div class="wave">${waveBars(m.id)}</div><small>${fmtDur(mt.dur)}</small></div><button class="spd">${fmtSpd()}</button></div>${meta}</div>`;
     case 'file': return `<div class="${cls}" ${k}><div class="file" data-path="${path}" data-name="${esc(mt.name)}"><div class="fi"><svg width="22" height="22"><use href="#i-doc"/></svg></div><div><div class="fn">${esc(mt.name || 'Fayl')}</div><div class="fs">${fmtSize(mt.size || 0)}</div></div></div>${meta}</div>`;
     default: return `<div class="${cls}" ${k}>${linkify(m.body)}${meta}</div>`;
@@ -578,17 +578,37 @@ function waveBars(seed) {
   for (let i = 0; i < 28; i++) { x = (x * 1103515245 + 12345) % 2147483648; s += `<i style="height:${20 + (x % 80)}%"></i>`; }
   return s;
 }
+try { const saved = JSON.parse(localStorage.getItem('tsg-urls') || '{}'); for (const [p, v] of Object.entries(saved)) if (v.exp > Date.now()) S.urls.set(p, v); } catch (e) { /* */ }
+let urlSaveT = 0;
+function saveUrls() { clearTimeout(urlSaveT); urlSaveT = setTimeout(() => { try { const o = {}; [...S.urls].slice(-400).forEach(([p, v]) => { if (!String(v.url).startsWith('blob:')) o[p] = v; }); localStorage.setItem('tsg-urls', JSON.stringify(o)); } catch (e) { /* */ } }, 800); }
 async function mediaUrl(path) {
   if (!path) return '';
   const hit = S.urls.get(path); if (hit && hit.exp > Date.now()) return hit.url;
-  const { data } = await sb.storage.from(BUCKET).createSignedUrl(path, 3600);
-  if (data?.signedUrl) S.urls.set(path, { url: data.signedUrl, exp: Date.now() + 3500e3 });
+  const { data } = await sb.storage.from(BUCKET).createSignedUrl(path, 7 * 86400);
+  if (data?.signedUrl) { S.urls.set(path, { url: data.signedUrl, exp: Date.now() + 6.5 * 86400e3 }); saveUrls(); }
   return data?.signedUrl || '';
+}
+/* videoni faqat bosilganda yuklaymiz (oldin har ochilganda butun fayl yuklanardi) */
+async function ensureSrc(v) {
+  if (!v.getAttribute('src') && v.dataset.path) { v.src = await mediaUrl(v.dataset.path); }
+  v.parentElement?.querySelector('.vplay,.sqplay')?.remove();
+}
+async function playVideo(v) { await ensureSrc(v); v.controls = true; v.preload = 'auto'; v.play().catch(() => {}); }
+function makePoster(src, size = 200) {
+  return new Promise((res) => {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+    const done = (u) => { res(u); v.removeAttribute('src'); v.load(); };
+    const t = setTimeout(() => done(''), 4000);
+    v.onloadeddata = () => { try { v.currentTime = Math.min(0.1, (v.duration || 1) / 2); } catch (e) { /* */ } };
+    v.onseeked = () => { clearTimeout(t); try { const k = size / Math.max(v.videoWidth, v.videoHeight); const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); done({ url: c.toDataURL('image/jpeg', 0.6), w: v.videoWidth, h: v.videoHeight }); } catch (e) { done(''); } };
+    v.onerror = () => { clearTimeout(t); done(''); };
+    v.src = typeof src === 'string' ? src : URL.createObjectURL(src);
+  });
 }
 function hydrate(root) {
   root.querySelectorAll('[data-path]:not([data-h])').forEach(async (el) => {
     el.dataset.h = '1';
-    if ((el.tagName === 'IMG' || el.tagName === 'VIDEO') && !el.getAttribute('src') && el.dataset.path) { const u = await mediaUrl(el.dataset.path); el.src = el.tagName === 'VIDEO' ? u + '#t=0.1' : u; }
+    if (el.tagName === 'IMG' && !el.getAttribute('src') && el.dataset.path) el.src = await mediaUrl(el.dataset.path);
   });
 }
 
@@ -668,7 +688,8 @@ async function sendFiles(files) {
       const { blob, w, h } = await shrinkImage(f);
       sendMessage('photo', null, blob, { name: f.name.replace(/\.\w+$/, '.jpg'), size: blob.size, w, h });
     } else if (f.type.startsWith('video/')) {
-      sendMessage('video', null, f, { name: f.name, size: f.size, mime: f.type });
+      const pv = await makePoster(f);
+      sendMessage('video', null, f, { name: f.name, size: f.size, mime: f.type, ...(pv ? { poster: pv.url, w: pv.w, h: pv.h } : {}) });
     } else {
       sendMessage('file', null, f, { name: f.name, size: f.size, mime: f.type });
     }
@@ -709,15 +730,15 @@ async function startRec() {
       g.drawImage(vid, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, size, size); g.restore();
       draw = requestAnimationFrame(loop);
     };
-    loop();
+    loop(); S.recCanvas = c;
     recStream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...stream.getAudioTracks()]);
   }
   const mime = isVideo ? pickMime(['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'])
     : pickMime(['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']);
-  const mr = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined);
+  const mr = new MediaRecorder(recStream, { ...(mime ? { mimeType: mime } : {}), ...(isVideo ? { videoBitsPerSecond: 650000, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 48000 }) });
   const chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const t0 = Date.now();
-  S.rec = { mr, stream, chunks, t0, isVideo, draw, cancelled: false };
+  S.rec = { mr, stream, chunks, t0, isVideo, draw, cancelled: false, canvas: isVideo ? S.recCanvas : null };
   $('recVid').classList.toggle('hide', !isVideo); $('recMic').classList.toggle('hide', isVideo);
   $('rec').classList.remove('hide');
   S.rec.timer = setInterval(() => {
@@ -731,6 +752,8 @@ function stopRec(send) { if (!S.rec) return; S.rec.cancelled = !send; if (S.rec.
 function finishRec() {
   const r = S.rec; S.rec = null;
   clearInterval(r.timer); cancelAnimationFrame(r.draw);
+  let poster = '';
+  if (r.canvas) { try { const p = document.createElement('canvas'); p.width = 160; p.height = 160; p.getContext('2d').drawImage(r.canvas, 0, 0, 160, 160); poster = p.toDataURL('image/jpeg', 0.6); } catch (e) { /* */ } }
   r.stream.getTracks().forEach((t) => t.stop()); $('recVid').srcObject = null;
   $('rec').classList.add('closing'); setTimeout(() => { $('rec').classList.add('hide'); $('rec').classList.remove('closing'); }, REDUCED ? 0 : 180); $('recTm').textContent = '0:00';
   const dur = (Date.now() - r.t0) / 1000;
@@ -738,7 +761,7 @@ function finishRec() {
   const type = r.mr.mimeType || (r.isVideo ? 'video/webm' : 'audio/webm');
   const blob = new Blob(r.chunks, { type });
   const ext = type.includes('mp4') ? (r.isVideo ? 'mp4' : 'm4a') : 'webm';
-  sendMessage(r.isVideo ? 'square' : 'voice', null, blob, { name: `${r.isVideo ? 'video' : 'ovoz'}.${ext}`, size: blob.size, mime: type, dur });
+  sendMessage(r.isVideo ? 'square' : 'voice', null, blob, { name: `${r.isVideo ? 'video' : 'ovoz'}.${ext}`, size: blob.size, mime: type, dur, ...(poster ? { poster } : {}) });
 }
 
 /* ---------- playback ---------- */
@@ -763,8 +786,9 @@ async function toggleVoice(box) {
   el.playbackRate = VSPD; el.preservesPitch = true;
   S.audio = { el, box, btn }; el.play().catch(() => toast('Ovozni ijro etib bo\'lmadi')); setPlayIcon(btn, true);
 }
-function toggleSquare(v) {
+async function toggleSquare(v) {
   if (!v.paused && !v.muted) { v.pause(); return; }
+  await ensureSrc(v);
   document.querySelectorAll('.sqv').forEach((o) => { if (o !== v) { o.pause(); o.muted = true; } });
   if (v.muted) v.currentTime = 0;
   v.muted = false; v.play().catch(() => {});
@@ -1463,7 +1487,7 @@ async function openProfile() {
     + (c.alias ? `<div class="pit"><small>Asl ismi</small><b>${esc(prof.name)}</b></div>` : '')
     + (about ? `<div class="pit"><small>Ta'rif</small><b class="ab">${linkify(about)}</b></div>` : '') + '</div>'
     + `<div class="sec">Media va fayllar</div>`
-    + (media.length ? `<div class="pgrid">${media.map((m) => `<button class="pgi" data-pm="${m.id}">${m.kind === 'video' ? `<span class="vbadge">${lic('video', 'tiny')}</span><video muted playsinline preload="metadata" data-path="${esc(m.media_path)}"></video>` : `<img data-path="${esc(m.media_path)}" alt="">`}</button>`).join('')}</div>` : '<div class="pnone">Hali rasm yoki video yo\'q</div>')
+    + (media.length ? `<div class="pgrid">${media.map((m) => `<button class="pgi" data-pm="${m.id}">${m.kind === 'video' ? `<span class="vbadge">${lic('video', 'tiny')}</span>${m.meta?.poster ? `<img src="${esc(m.meta.poster)}" alt="">` : '<i class="pvph"></i>'}` : `<img data-path="${esc(m.media_path)}" alt="">`}</button>`).join('')}</div>` : '<div class="pnone">Hali rasm yoki video yo\'q</div>')
     + `<div class="card pcard"><div class="pit row2">${lic('clip')}<span>Fayllar</span><em>${files}</em></div><div class="pit row2">${lic('mic')}<span>Ovozli va video xabarlar</span><em>${voices}</em></div></div>`
     + `<div class="card pcard"><button class="pit row2" data-pa="rename">${lic('pen')}<span>Nomini o'zgartirish</span></button>`
     + `<button class="pit row2" data-pa="wall">${lic('image')}<span>Chat foni</span></button>`
@@ -2197,7 +2221,8 @@ $('msgs').addEventListener('click', (e) => {
   }
   if (e.target.closest('.voice .spd')) { cycleSpeed(); return; }
   const v = e.target.closest('.voice'); if (v) { toggleVoice(v); return; }
-  const sq = e.target.closest('.sqv'); if (sq) { toggleSquare(sq); return; }
+  const sq = e.target.closest('.sqwrap')?.querySelector('.sqv'); if (sq) { toggleSquare(sq); return; }
+  const vw = e.target.closest('.vwrap'); if (vw) { const vv = vw.querySelector('video'); if (!vv.getAttribute('src') || vv.paused && !vv.controls) { e.preventDefault(); playVideo(vv); } return; }
   const f = e.target.closest('.file'); if (f) { openFile(f); return; }
   const img = e.target.closest('img.ph'); if (img) viewPhoto(img);
 });
