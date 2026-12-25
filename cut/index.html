@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><title>Tsunami Cut</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Tsunami Cut"><meta name="theme-color" content="#0b120f">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="defs"></defs></svg>
+<main id="home">
+  <header><b class="brand">TSUNAMI <i>CUT</i></b></header>
+  <p class="hi" id="hi"></p><h1>Bugun nima montaj qilamiz?</h1>
+  <button class="new" id="new"><span class="plus">+</span><span><b>Yangi loyiha</b><small>Video yoki rasmlarni tanlang</small></span></button>
+  <h2>Tez asboblar</h2>
+  <div class="grid"><button data-q="auto"><b>Avto montaj</b><small>Har videodan eng harakatli joyini oladi</small></button><button data-q="text"><b>Matn qo'shish</b><small>5 xil shrift va animatsiya</small></button><button data-q="music"><b>Musiqa qo'yish</b><small>Telefoningizdagi audio</small></button><button data-q="speed"><b>Tezlik</b><small>0.25x dan 4x gacha</small></button></div>
+  <p class="foot">Videolar telefoningizdan chiqmaydi, hech qayerga yuklanmaydi. Sahifa yopilsa, tugallanmagan loyiha saqlanmaydi.</p>
+</main>
+<main id="ed" hidden>
+  <header><button class="sq" id="close" aria-label="Yopish"></button><button class="pill" id="ratio">9:16</button><button class="pill" id="res">720p</button><button class="exp" id="exp">Eksport</button></header>
+  <div id="view"><canvas id="cv" width="720" height="1280"></canvas></div>
+  <div id="tr"><span id="tm">00:00 / 00:00</span><button id="undo" class="sq" aria-label="Bekor qilish"></button><button id="play" aria-label="Ijro"></button><button id="redo" class="sq" aria-label="Qaytarish"></button><span id="hint"></span></div>
+  <div id="tl"><div id="track"><div id="ruler"></div><div id="rowT" class="row"></div><div id="rowV"></div><div id="rowA" class="row"></div></div><i id="head"></i><button id="add" aria-label="Klip qo'shish">+</button></div>
+  <nav id="bar"></nav>
+  <section id="sheet"><header><b></b><button class="ok" aria-label="Tayyor"></button></header><div id="body"></div></section>
+</main>
+<div id="busy"><div><b></b><div class="pr"><i></i></div><p></p><div class="row2"></div></div></div>
+<div id="toast" role="status"></div>
+<input type="file" id="fv" accept="video/*,image/*" multiple hidden><input type="file" id="fa" accept="audio/*,video/mp4,.mp3,.m4a,.wav" hidden>
+<script src="app.js"></script>
+</body>
+</html>

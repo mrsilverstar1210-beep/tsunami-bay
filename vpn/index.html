@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><title>Tsunami VPN: tekshiruv</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Tsunami VPN"><meta name="theme-color" content="#050807">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<style>
+@font-face{font-family:SG;font-weight:600;src:url(sg600.woff2)}@font-face{font-family:SG;font-weight:700;src:url(sg700.woff2)}
+:root{color-scheme:dark;--a:#6fe3a8;--m:#8d9f96;--l:#1c2a23}*{box-sizing:border-box;margin:0;min-width:0}body{min-height:100vh;background:radial-gradient(circle at 50% 0,#103526,#050807 55%);color:#eef5f1;font:400 16px/1.45 -apple-system,Inter,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:calc(env(safe-area-inset-top,0px) + 26px) 20px calc(env(safe-area-inset-bottom,0px) + 30px)}h1{font:700 24px SG}.k{color:var(--m)}
+#o{display:grid;place-items:center;align-content:center;gap:4px;width:216px;height:216px;border-radius:50%;margin:34px auto 26px;border:2px solid var(--a);background:#0b1a13;color:inherit;font:inherit;cursor:pointer;box-shadow:0 0 60px #6fe3a83a,inset 0 0 40px #6fe3a81f;transition:transform .25s cubic-bezier(.3,1.8,.5,1)}#o:active{transform:scale(.93,.97)}#o b{font:700 42px/1 SG}#o.r{animation:p 1.2s infinite alternate}@keyframes p{to{box-shadow:0 0 95px #6fe3a870,inset 0 0 50px #6fe3a840}}
+dl{border:1px solid var(--l);border-radius:20px;background:#0a120ecc;padding:4px 18px}dl div{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--l)}dl div:last-child{border:0}dt{color:var(--m);flex:none}dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.n{margin-top:20px;font-size:15px;color:#c5d3cb;border-radius:20px;background:#13211a;padding:16px 18px}@media(prefers-reduced-motion:reduce){#o{animation:none!important}}
+</style>
+</head>
+<body><main><h1>Tsunami VPN</h1><p class="k">Ulanish tekshiruvi: internetda qanday ko'rinayotganingiz va tezligingiz.</p>
+<button id="o"><b id="v">…</b><span id="l">Tekshirilmoqda</span></button>
+<dl><div><dt>IP manzil</dt><dd id="ip">…</dd></div><div><dt>Davlat</dt><dd id="co">…</dd></div><div><dt>Provayder</dt><dd id="is">…</dd></div><div><dt>Javob vaqti</dt><dd id="pi">…</dd></div><div><dt>Oldingi tekshiruv</dt><dd id="pr">Birinchi marta</dd></div></dl>
+<p class="n">VPN'ning o'zi bu sahifadan yoqilmaydi: iPhone brauzer sahifasiga VPN yoqishga ruxsat bermaydi. VPN ilovasini yoqib, shu sahifada qayta tekshirsangiz, davlat va IP o'zgarganini ko'rasiz.</p></main>
+<script>
+const $=(i)=>document.getElementById(i);let b=false;
+async function j(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}}
+async function who(){let d;try{const r=await j('https://ipwho.is/?lang=ru');if(!r.success)throw 0;d={ip:r.ip,cc:r.country_code,co:r.country,is:r.connection?.isp||r.connection?.org}}catch(e){const r=await j('https://ipapi.co/json/');d={ip:r.ip,cc:r.country_code,co:r.country_name,is:r.org}}try{d.co=new Intl.DisplayNames(['uz'],{type:'region'}).of(d.cc)||d.co}catch(e){}return d}
+async function go(){if(b)return;b=true;$('o').classList.add('r');$('v').textContent='…';$('l').textContent='Tekshirilmoqda';
+let old;try{old=JSON.parse(localStorage.getItem('tsv'))}catch(e){}if(old)$('pr').textContent=`${old.co}, ${old.ip}`;
+try{const d=await who();$('ip').textContent=d.ip;$('co').textContent=d.co;$('is').textContent=d.is||'—';try{localStorage.setItem('tsv',JSON.stringify(d))}catch(e){}}catch(e){for(const i of['ip','co','is'])$(i).textContent='Aniqlanmadi'}
+try{let m=1e9;for(let i=0;i<5;i++){const t=performance.now();await fetch('https://speed.cloudflare.com/__down?bytes=0&r='+Math.random(),{cache:'no-store'});m=Math.min(m,performance.now()-t)}$('pi').textContent=Math.round(m)+' ms'}catch(e){$('pi').textContent='Aniqlanmadi'}
+try{let n=5e5,s=0;for(let i=0;i<3;i++){const t=performance.now(),q=(await(await fetch(`https://speed.cloudflare.com/__down?bytes=${n}&r=${Math.random()}`,{cache:'no-store'})).arrayBuffer()).byteLength;const k=(performance.now()-t)/1000;s=q*8/k/1e6;$('v').textContent=s.toFixed(s<10?1:0);$('l').textContent='Mbit/s';if(k>2.5)break;n=Math.min(1e7,n*4)}$('l').textContent='Mbit/s · qayta tekshirish'}catch(e){$('v').textContent='—';$('l').textContent='Qayta urinish'}
+$('o').classList.remove('r');b=false}
+$('o').onclick=go;go();
+</script></body>
+</html>

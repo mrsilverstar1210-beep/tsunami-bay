@@ -1,0 +1,1 @@
+{"name": "Tsunami VPN", "short_name": "Tsunami VPN", "start_url": "./", "display": "standalone", "background_color": "#0b120f", "theme_color": "#0b120f", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
