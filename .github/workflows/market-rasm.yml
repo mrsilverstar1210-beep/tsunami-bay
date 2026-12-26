@@ -1,0 +1,21 @@
+name: 5Tech Market rasm roboti
+on:
+  schedule: [{cron: '17 22 * * *'}]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: market-rasm
+jobs:
+  rasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q -r market/robot/requirements.txt
+      - run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/market/robot/robot.py"
+        env: {MARKET_API: 'https://script.google.com/macros/s/AKfycbyg7cOB6CQuIrRmk6-CCjAfU_N2nbdwdzRx1ZePK08k-A2QgQZQztWHEOdtncVxsEQBmQ/exec'}
+      - run: |
+          git config user.name rasm-robot; git config user.email rasm-robot@users.noreply.github.com
+          git add market/img market/rasm.json market/robot/urinish.json
+          git diff --cached --quiet || (git commit -qm "Rasm roboti: yangi rasmlar" && git pull -q --rebase && git push -q)
